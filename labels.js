@@ -1,15 +1,26 @@
-import {nodes,fieldIds} from './geometry.js';
+import {nodes,fieldIds,forceIds,forceParentOf} from './geometry.js';
 const KEY='sixForces.overrides';
 // Field names share the label store; older exports without them keep defaults.
 const nodeIds=nodes.map(n=>n.id),ids=[...nodeIds,...fieldIds];
+// Force names default to their parent's name plus a number, so they follow a
+// renamed parent; only renamed forces are stored and exported.
+const labelIds=[...ids,...forceIds];
+// A prime force takes its twin's name with a prime mark when the twin has a
+// shipped name (Bolt → Bolt'); otherwise the parent's name and a number.
+const forceDefault=id=>{
+  const info=forceParentOf[id];if(!info)return undefined;
+  const twin=`${info.parent.replace('Prime','')}${info.index+1}`;
+  if(info.parent.endsWith('Prime')&&(overrides[twin]??defaults?.[twin]))return `${getLabel(twin)}'`;
+  return `${getLabel(info.parent)} ${info.index+1}`;
+};
 let defaults, shipped=[], overrides={}, slices=[];
 const defaultPreferences={snapEnabled:true,snapDistancePixels:18,stereoSeparationDegrees:4,stereoSpacingEm:29,stereoLabelsEnabled:false};
 let preferences={...defaultPreferences};
 const listeners=new Set();
-export const getLabel=id=>overrides[id] ?? defaults?.[id] ?? id;
+export const getLabel=id=>overrides[id] ?? defaults?.[id] ?? forceDefault(id) ?? id;
 export const getSlices=()=>structuredClone(slices);
 export const getPreferences=()=>({...preferences});
-export const getExportData=()=>({labels:Object.fromEntries(ids.map(id=>[id,getLabel(id)])),slices:getSlices(),preferences:getPreferences()});
+export const getExportData=()=>({labels:{...Object.fromEntries(ids.map(id=>[id,getLabel(id)])),...Object.fromEntries(forceIds.filter(id=>Object.hasOwn(overrides,id)).map(id=>[id,overrides[id]]))},slices:getSlices(),preferences:getPreferences()});
 export function setPreferences(updates){preferences=validatePreferences({...preferences,...updates});persist();}
 export const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn);};
 export let persistenceMessage='';
@@ -22,7 +33,7 @@ function persist(){
 function validateLabels(value){
   if(!value || typeof value!=='object' || Array.isArray(value)) throw Error('Labels must be an object.');
   const result={};
-  for(const id of ids) if(Object.hasOwn(value,id)) {
+  for(const id of labelIds) if(Object.hasOwn(value,id)) {
     if(typeof value[id]!=='string' || !value[id].trim() || value[id].length>120) throw Error(`Invalid label for ${id}. Use 1–120 characters.`);
     result[id]=value[id];
   }
@@ -72,7 +83,7 @@ export async function loadConfig(){
   }catch{persistenceMessage='Stored configuration could not be loaded; defaults are active.';overrides={};slices=structuredClone(shipped);preferences={...defaultPreferences};}
   notify();
 }
-export function renameLabel(id,value){if(!ids.includes(id)) throw Error('Unknown point.');Object.assign(overrides,validateLabels({[id]:value}));persist();}
+export function renameLabel(id,value){if(!labelIds.includes(id)) throw Error('Unknown point.');Object.assign(overrides,validateLabels({[id]:value}));persist();}
 export function saveSlice(name,camera){const entry={id:globalThis.crypto?.randomUUID?.()||`slice-${Date.now()}-${Math.random().toString(36).slice(2)}`,name:name.trim(),camera,createdAt:new Date().toISOString()};validateSlices([entry]);slices.push(entry);persist();}
 export function renameSlice(id,name){const next=slices.map(s=>s.id===id?{...s,name:name.trim()}:s);slices=validateSlices(next);persist();}
 export function deleteSlice(id){slices=slices.filter(s=>s.id!==id);persist();}

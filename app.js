@@ -3,7 +3,8 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {StereoViewer} from './stereo.js';
 import {TesseractViewer} from './tesseract.js';
 import {FieldsViewer,fieldNarrative} from './fields.js';
-import {activeNodes,vertexColors,edges,flatPositions,solidPositions,solidHomeDirection,sums,findVisualSnap,getShadowDiagram,getShadowAlignment,getOccludedVertexIds,greaterVertexW,multiverseNodes,cubePositions,cubeEdges,multiverseVertexW,squarePositions,squareEdges,cubeHomeDirection,fieldIds,fieldColors,fieldProfiles,fieldMembers} from './geometry.js';
+import {ForcesViewer,forceNarrative} from './forces.js';
+import {activeNodes,vertexColors,edges,flatPositions,solidPositions,solidHomeDirection,sums,findVisualSnap,getShadowDiagram,getShadowAlignment,getOccludedVertexIds,greaterVertexW,multiverseNodes,cubePositions,cubeEdges,multiverseVertexW,squarePositions,squareEdges,cubeHomeDirection,fieldIds,fieldColors,fieldProfiles,fieldMembers,constituents,forceColors} from './geometry.js';
 import {loadConfig,getLabel,getSlices,getPreferences,setPreferences,subscribe,renameLabel,saveSlice,renameSlice,deleteSlice,exportConfig,importConfig,persistenceMessage} from './labels.js';
 
 const $=id=>document.getElementById(id);
@@ -23,7 +24,8 @@ const orbitStartView=new THREE.Vector3();
 let scene,camera,renderer,controls;
 let activeView='flat',requestedStage=1,stereoViewer,tesseractViewer;
 let fieldsViewer,fieldsVertex='a',fieldsTier='aligned';
-const standaloneViews=['stereo','tesseract','fields'];
+let forcesViewer,forcesElement='e',forcesSeparation=0;
+const standaloneViews=['stereo','tesseract','fields','forces'];
 // The last world and tab are remembered in this browser, so a reload reopens them.
 const TAB_KEY='shadowGeometry.lastTab';
 function saveTab(){try{localStorage.setItem(TAB_KEY,JSON.stringify({world:activeWorld,greater:activeView,multiverse:activeMvView}));}catch{}}
@@ -332,6 +334,36 @@ function fieldsEditor(){
     input.addEventListener('input',()=>{if(input.value.trim()){renameLabel(field,input.value);input.setCustomValidity('');}else input.setCustomValidity('A field name cannot be empty.');});
     input.addEventListener('blur',()=>{if(!input.value.trim()){input.value=getLabel(field);input.setCustomValidity('');}});label.append(input);$('field-name-editor').append(label);}
 }
+// Slider, play button and narrative: the parts that change while separating.
+function forcesProgress(){
+  const percent=Math.round(forcesSeparation*100),known=Boolean(constituents[forcesElement]);
+  $('forces-separation').value=percent;$('forces-separation-value').value=`${percent}%`;
+  $('forces-separation').disabled=!known;$('forces-play').disabled=!known;$('forces-play').textContent=forcesSeparation<0.5?'Separate':'Bind';
+  const story=forceNarrative(forcesElement,forcesSeparation,getLabel),add=(tag,text,className)=>{const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;$('forces-text').append(el);};
+  // Only rewrite on a change of phase, so the live region isn't announced every frame.
+  const signature=[story.title,story.subtitle,...story.paragraphs].join('|');if($('forces-text').dataset.signature===signature)return;$('forces-text').dataset.signature=signature;
+  $('forces-text').replaceChildren();add('h2',story.title);add('p',story.subtitle,'subtitle');for(const text of story.paragraphs)add('p',text);
+}
+// The Forces tab's side panel: element picker, separation slider, narrative and force names.
+function forcesPanel(){
+  const select=$('forces-element');
+  const option=id=>{const el=document.createElement('option');el.value=id;el.textContent=constituents[id]?`${getLabel(id)} · ${constituents[id].ids.length} forces`:`${getLabel(id)} · unknown`;return el;};
+  const group=(name,ids)=>{const el=document.createElement('optgroup');el.label=name;el.append(...ids.map(option));return el;};
+  const ids=activeNodes.map(n=>n.id);
+  select.replaceChildren(group('Forces known',ids.filter(id=>constituents[id])),group('Forces unknown',ids.filter(id=>!constituents[id])));
+  select.value=forcesElement;
+  const known=Boolean(constituents[forcesElement]);
+  forcesProgress();
+  $('forces-names').hidden=!known;
+  const editor=$('force-name-editor'),current=[...editor.querySelectorAll('input')].map(i=>i.dataset.id).join();
+  if(known&&current!==constituents[forcesElement].ids.join()){
+    editor.replaceChildren(...constituents[forcesElement].ids.map(id=>{const label=document.createElement('label');label.textContent=`Force ${id.slice(-1)}`;label.style.color=forceColors[id];
+      const input=document.createElement('input');input.value=getLabel(id);input.maxLength=120;input.dataset.id=id;input.setAttribute('aria-label',`Display name for force ${id}`);
+      input.addEventListener('input',()=>{if(input.value.trim()){renameLabel(id,input.value);input.setCustomValidity('');}else input.setCustomValidity('A force name cannot be empty.');});
+      input.addEventListener('blur',()=>{if(!input.value.trim()){input.value=getLabel(id);input.setCustomValidity('');}});label.append(input);return label;}));
+  }else for(const input of editor.querySelectorAll('input'))if(input!==document.activeElement)input.value=getLabel(input.dataset.id);
+  forcesViewer?.setSelection(forcesElement);
+}
 // The Fields tab's side panel: vertex picker, mastery stepper, field mix and narrative.
 function fieldsPanel(){
   const dot=field=>{const el=document.createElement('i');el.className='field-dot';el.style.background=fieldColors[field];return el;};
@@ -383,7 +415,7 @@ function refresh(){
   for(const [id,obj] of mvObjects)obj.label.textContent=getLabel(id);
   for(const input of $('label-editor').querySelectorAll('input'))if(input!==document.activeElement)input.value=getLabel(input.dataset.id);
   for(const input of $('field-name-editor').querySelectorAll('input'))if(input!==document.activeElement)input.value=getLabel(input.dataset.id);
-  fieldsPanel();
+  fieldsPanel();forcesPanel();
   for(const input of $('mv-label-editor').querySelectorAll('input'))if(input!==document.activeElement)input.value=getLabel(input.dataset.id);
   $('tesseract-g-note').textContent=`${getLabel('g')} and ${getLabel('gPrime')}`;
   panel();mvPanel();bookmarks();$('status').textContent=persistenceMessage;
@@ -478,7 +510,7 @@ async function main(){
   const selectView=name=>{
     activeView=name;saveTab();
     $('explorer-panel').hidden=standaloneViews.includes(name);
-    $('stereo-panel').hidden=name!=='stereo';$('tesseract-panel').hidden=name!=='tesseract';$('fields-panel').hidden=name!=='fields';
+    $('stereo-panel').hidden=name!=='stereo';$('tesseract-panel').hidden=name!=='tesseract';$('fields-panel').hidden=name!=='fields';$('forces-panel').hidden=name!=='forces';
     $('explorer-panel').setAttribute('aria-labelledby',`${name==='flat'?'flat':'explorer'}-tab`);
     for(const mode of modes){
       $(`${mode}-tab`).setAttribute('aria-selected',String(mode===name));
@@ -495,20 +527,27 @@ async function main(){
         stereoViewer??=new StereoViewer($('stereo-viewport'),$('stereo-card'),$('stereo-status'));
         stereoViewer.setActive(true);$('stereo-message').hidden=true;
       }catch(error){$('stereo-message').textContent=`Stereo view could not start: ${error.message}`;}
-      tesseractViewer?.setActive(false);fieldsViewer?.setActive(false);
+      tesseractViewer?.setActive(false);fieldsViewer?.setActive(false);forcesViewer?.setActive(false);
     }else if(name==='tesseract'){
       try{
         tesseractViewer??=createTesseractViewer();
         tesseractViewer.setActive(true);$('tesseract-message').hidden=true;
       }catch(error){$('tesseract-message').textContent=`Fourth view could not start: ${error.message}`;}
-      stereoViewer?.setActive(false);fieldsViewer?.setActive(false);
+      stereoViewer?.setActive(false);fieldsViewer?.setActive(false);forcesViewer?.setActive(false);
     }else if(name==='fields'){
       try{
         fieldsViewer??=new FieldsViewer($('fields-viewport'),{labelsContainer:$('fields-labels'),onSelect:id=>{fieldsVertex=id;fieldsPanel();}});
         fieldsViewer.setSelection(fieldsVertex,fieldsTier);fieldsViewer.setActive(true);$('fields-message').hidden=true;
       }catch(error){$('fields-message').textContent=`Fields view could not start: ${error.message}`;}
-      stereoViewer?.setActive(false);tesseractViewer?.setActive(false);
-    }else{stereoViewer?.setActive(false);tesseractViewer?.setActive(false);fieldsViewer?.setActive(false);resize();}
+      stereoViewer?.setActive(false);tesseractViewer?.setActive(false);forcesViewer?.setActive(false);
+    }else if(name==='forces'){
+      try{
+        forcesViewer??=new ForcesViewer($('forces-viewport'),{labelsContainer:$('forces-labels'),onSelect:id=>{forcesElement=id;forcesPanel();},onSeparation:value=>{forcesSeparation=value;forcesProgress();}});
+        forcesViewer.setSelection(forcesElement);forcesViewer.setWholeSolid($('forces-whole').checked);forcesViewer.setSeparation(forcesSeparation);
+        forcesViewer.setActive(true);$('forces-message').hidden=true;
+      }catch(error){$('forces-message').textContent=`Forces view could not start: ${error.message}`;}
+      stereoViewer?.setActive(false);tesseractViewer?.setActive(false);fieldsViewer?.setActive(false);
+    }else{stereoViewer?.setActive(false);tesseractViewer?.setActive(false);fieldsViewer?.setActive(false);forcesViewer?.setActive(false);resize();}
   };
   const createTesseractViewer=()=>{
     const viewer=new TesseractViewer($('tesseract-viewport'),$('tesseract-card'),$('tesseract-status'),
@@ -519,7 +558,7 @@ async function main(){
     };
     return viewer;
   };
-  const modes=['flat','explorer','stereo','tesseract','fields'];
+  const modes=['flat','explorer','stereo','tesseract','fields','forces'];
   for(const mode of modes){
     $(`${mode}-tab`).onclick=()=>selectView(mode);
     $(`${mode}-tab`).onkeydown=event=>{
@@ -596,8 +635,8 @@ async function main(){
       mvTesseractViewer?.setActive(false);mvStereoViewer?.setActive(false);
       selectView(activeView);
     }else{
-      $('explorer-panel').hidden=true;$('stereo-panel').hidden=true;$('tesseract-panel').hidden=true;$('fields-panel').hidden=true;
-      stereoViewer?.setActive(false);tesseractViewer?.setActive(false);fieldsViewer?.setActive(false);
+      $('explorer-panel').hidden=true;$('stereo-panel').hidden=true;$('tesseract-panel').hidden=true;$('fields-panel').hidden=true;$('forces-panel').hidden=true;
+      stereoViewer?.setActive(false);tesseractViewer?.setActive(false);fieldsViewer?.setActive(false);forcesViewer?.setActive(false);
       selectMvView(activeMvView);
     }
   };
@@ -606,6 +645,11 @@ async function main(){
   for(const button of document.querySelectorAll('.tier-stepper button'))button.onclick=()=>{fieldsTier=button.dataset.tier;fieldsPanel();};
   $('fields-home').onclick=()=>fieldsViewer?.reset();
   $('fields-balanced').onclick=()=>{selectWorld('multiverse');selectMvView('mv-explorer');};
+  $('forces-element').onchange=()=>{forcesElement=$('forces-element').value;forcesPanel();};
+  $('forces-separation').oninput=()=>{forcesSeparation=$('forces-separation').value/100;forcesViewer?.setSeparation(forcesSeparation);forcesProgress();};
+  $('forces-play').onclick=()=>forcesViewer?.play();
+  $('forces-whole').onchange=()=>forcesViewer?.setWholeSolid($('forces-whole').checked);
+  $('forces-home').onclick=()=>forcesViewer?.reset();
   $('multiverse-world-btn').onclick=()=>selectWorld('multiverse');
   const mvModes=['mv-flat','mv-explorer','mv-stereo','mv-tesseract'];
   for(const mode of mvModes){

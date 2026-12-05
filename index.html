@@ -7,7 +7,7 @@
 </head>
 <body>
   <header class="page-header"><div><p class="eyebrow">DIMENSIONS OF A COSMOLOGY</p><h1>Shadow Geometry</h1></div>
-  <div class="nav-stack"><div class="world-toggle" role="group" aria-label="Select geometry"><button id="greater-world-btn" class="world-toggle-btn" aria-pressed="false">Greater · 6-point</button><button id="multiverse-world-btn" class="world-toggle-btn" aria-pressed="true">Multiverse · 4-point</button></div><nav class="view-tabs" id="greater-view-tabs" role="tablist" aria-label="Greater viewing mode" hidden><button id="flat-tab" role="tab" aria-selected="true" aria-controls="explorer-panel">2D</button><button id="explorer-tab" role="tab" aria-selected="false" aria-controls="explorer-panel" tabindex="-1">3D</button><button id="stereo-tab" role="tab" aria-selected="false" aria-controls="stereo-panel" tabindex="-1">Stereo</button><button id="tesseract-tab" role="tab" aria-selected="false" aria-controls="tesseract-panel" tabindex="-1">4D</button><button id="fields-tab" role="tab" aria-selected="false" aria-controls="fields-panel" tabindex="-1">Fields</button></nav><nav class="view-tabs" id="multiverse-view-tabs" role="tablist" aria-label="Multiverse viewing mode"><button id="mv-flat-tab" role="tab" aria-selected="true" aria-controls="mv-explorer-panel">2D</button><button id="mv-explorer-tab" role="tab" aria-selected="false" aria-controls="mv-explorer-panel" tabindex="-1">3D</button><button id="mv-stereo-tab" role="tab" aria-selected="false" aria-controls="mv-stereo-panel" tabindex="-1">Stereo</button><button id="mv-tesseract-tab" role="tab" aria-selected="false" aria-controls="mv-tesseract-panel" tabindex="-1">4D</button></nav></div>
+  <div class="nav-stack"><div class="world-toggle" role="group" aria-label="Select geometry"><button id="greater-world-btn" class="world-toggle-btn" aria-pressed="false">Greater · 6-point</button><button id="multiverse-world-btn" class="world-toggle-btn" aria-pressed="true">Multiverse · 4-point</button></div><nav class="view-tabs" id="greater-view-tabs" role="tablist" aria-label="Greater viewing mode" hidden><button id="flat-tab" role="tab" aria-selected="true" aria-controls="explorer-panel">2D</button><button id="explorer-tab" role="tab" aria-selected="false" aria-controls="explorer-panel" tabindex="-1">3D</button><button id="stereo-tab" role="tab" aria-selected="false" aria-controls="stereo-panel" tabindex="-1">Stereo</button><button id="tesseract-tab" role="tab" aria-selected="false" aria-controls="tesseract-panel" tabindex="-1">4D</button><button id="fields-tab" role="tab" aria-selected="false" aria-controls="fields-panel" tabindex="-1">Fields</button><button id="forces-tab" role="tab" aria-selected="false" aria-controls="forces-panel" tabindex="-1">Forces</button></nav><nav class="view-tabs" id="multiverse-view-tabs" role="tablist" aria-label="Multiverse viewing mode"><button id="mv-flat-tab" role="tab" aria-selected="true" aria-controls="mv-explorer-panel">2D</button><button id="mv-explorer-tab" role="tab" aria-selected="false" aria-controls="mv-explorer-panel" tabindex="-1">3D</button><button id="mv-stereo-tab" role="tab" aria-selected="false" aria-controls="mv-stereo-panel" tabindex="-1">Stereo</button><button id="mv-tesseract-tab" role="tab" aria-selected="false" aria-controls="mv-tesseract-panel" tabindex="-1">4D</button></nav></div>
   </header>
   <main id="explorer-panel" role="tabpanel" aria-labelledby="flat-tab" hidden>
     <section id="scene-card" class="scene-card" aria-label="Interactive six forces geometry">
@@ -63,6 +63,25 @@
       <section class="panel"><p class="eyebrow">BEYOND THE THREE</p><p>Every vertex also carries the same amount of w, the fourth coordinate (±1/φ); only its sign differs between a vertex and its hidden twin. Because no vertex holds more w than another, no one can be aligned to it, and no one feels it. The 4D tab turns the solid through w.</p></section>
     </aside>
   </section>
+  <section id="forces-panel" role="tabpanel" aria-labelledby="forces-tab" hidden>
+    <section id="forces-card" class="scene-card" aria-label="Constituent forces of an element">
+      <div class="stereo-settings"><button id="forces-home" type="button">Reset view</button><label class="snap-control"><input id="forces-whole" type="checkbox"> Show on the whole solid</label></div>
+      <div id="forces-viewport"><div id="forces-labels"></div><p id="forces-message" role="status">Opening the forces view…</p></div>
+      <footer><span id="forces-status">Drag to orbit · the slider pulls the forces apart</span><span>Dim points: forces unknown</span></footer>
+    </section>
+    <aside>
+      <section class="panel"><p class="eyebrow">THE NEXT LEVEL DOWN</p><h2>Every point is made of forces</h2>
+        <p>Some points are not as simple as they look. Their forces are bound so tightly that, in the normal world, they read as one point. It is now known that they can be separated.</p>
+        <p>Pull them apart and a form grows out of them. Points whose forces no one has found stay single.</p>
+      </section>
+      <section class="panel">
+        <label for="forces-element">Element</label><select id="forces-element"></select>
+        <div class="forces-slider"><label for="forces-separation">Bound <output id="forces-separation-value" for="forces-separation">0%</output> Separated</label><div class="row"><input id="forces-separation" type="range" min="0" max="100" step="1" value="0"><button id="forces-play" type="button">Separate</button></div></div>
+        <div id="forces-text" aria-live="polite"></div>
+        <details class="field-names" id="forces-names"><summary>Force names</summary><div id="force-name-editor"></div></details>
+      </section>
+    </aside>
+  </section>
   <section id="mv-explorer-panel" role="tabpanel" aria-labelledby="mv-flat-tab">
     <section id="mv-scene-card" class="scene-card" aria-label="Interactive four elements geometry">
       <div id="mv-viewport"><div id="mv-point-labels"></div><p id="mv-boot-message">Loading Multiverse visualization… If this remains visible, serve this directory over HTTP.</p></div>
@@ -93,10 +112,10 @@
       <div id="mv-tesseract-viewport"><div id="mv-tesseract-labels"></div><p id="mv-tesseract-message" role="status">Opening the fourth view…</p></div>
       <footer><span id="mv-tesseract-status">Drag to orbit · the slider turns the shape through w</span><span><i class="primal"></i> Primal <i class="derived"></i> Derived</span></footer>
     </div>
-    <section class="panel"><p class="eyebrow">BEYOND THE CUBE</p><p>The eight Multiverse elements — Shadow, Aether, Psychic, Quantum and their prime counterparts — form a cube in three dimensions. Here that cube rotates through a fourth. The two inscribed tetrahedra, one outer and one inner, are the Multiverse's answer to the Greater's two triangles.</p></section>
+    <section class="panel"><p class="eyebrow">BEYOND THE CUBE</p><p>The eight Multiverse elements — Shadow, Aether, Psy, Quantum and their prime counterparts — form a cube in three dimensions. Here that cube rotates through a fourth. The two inscribed tetrahedra, one outer and one inner, are the Multiverse's answer to the Greater's two triangles.</p></section>
   </section>
   <footer class="page-footer">Shadow Geometry <span id="app-version">v—</span></footer>
   <script>fetch('VERSION.txt',{cache:'no-cache'}).then(r=>r.ok?r.text():Promise.reject()).then(v=>{document.getElementById('app-version').textContent='v'+v.trim();}).catch(()=>{});</script>
-  <script id="default-labels" type="application/json">{"a":"Flux","b":"Quantum","c":"Psychic","d":"Aether","e":"Trimbium","f":"Shadow","g":"G","aPrime":"Flux'","bPrime":"Quantum'","cPrime":"Psychic'","dPrime":"Aether'","ePrime":"Trimbium'","fPrime":"Shadow'","gPrime":"G′","fieldX":"Field X","fieldY":"Field Y","fieldZ":"Field Z"}</script>
+  <script id="default-labels" type="application/json">{"a":"Flux","b":"Quantum","c":"Psy","d":"Aether","e":"Trimbium","f":"Shadow","g":"G","aPrime":"Flux'","bPrime":"Quantum'","cPrime":"Psy'","dPrime":"Aether'","ePrime":"Trimbium'","fPrime":"Shadow'","gPrime":"G′","fieldX":"Field X","fieldY":"Field Y","fieldZ":"Field Z","e1":"Bolt","e2":"Lunar","e3":"Solar","e4":"Fragment","e5":"Planetar","e6":"Enigma"}</script>
   <script type="module" src="app.js"></script>
 </body></html>

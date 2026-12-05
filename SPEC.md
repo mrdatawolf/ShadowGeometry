@@ -107,7 +107,7 @@ visible nodes and odd for hidden nodes. The 4D w-values place visible at
 ## View tabs
 
 Both worlds expose four tabs: **2D · 3D · Stereo · 4D**. The Greater world
-adds a fifth, **Fields** (see below).
+adds **Fields** and **Forces** (see below).
 
 **2D** — Orthographic flat projection with a live shadow canvas. The shadow
 redraws as the user orbits, showing that the "laws" a 2D observer infers
@@ -162,6 +162,58 @@ Data (`geometry.js`): `fieldIds`, `fieldColors`, `fieldProfiles`,
 `tierBranchKinds`, `fieldOpposites`, `oppositeRoutes`. Viewer and panel text:
 `fields.js`.
 
+## Constituent forces (1.2.0, Greater only)
+
+The next level down. Some points are made of smaller **forces**, bound so
+tightly that in the normal world they read as one point. It is now known that
+they can be separated. Points whose forces are not known stay single points.
+
+| Element | Forces | Separated form | Echo |
+|---------|--------|----------------|------|
+| Trimbium (e) | 6 | hexagon | the Greater ring, one level down |
+| Shadow (f) | 4 | tetrahedron | half of the Multiverse cube |
+| Aether (d) | 2 | bound pair | a duality axis |
+| Flux, Quantum, Psy | ? | single point | unknown |
+
+Primes share their partner's structure (`ePrime` has 6, and so on). Force
+colors fan out ±16° around the parent's hue, so prime forces stay
+complementary to their twins.
+
+The **Forces** tab (after Fields) shows one element at a time, or every element
+in place on the solid ("Show on the whole solid"). A **Bound ↔ Separated**
+slider, or the Separate/Bind button, drives one separation value from 0 to 1:
+
+- 0 to 0.6: the forces spread out from the parent's position, and the bound
+  point fades.
+- Binding lines run from the center to each force, then break between 0.6 and 0.85.
+- 0.45 to 1: the form's outline grows in, edge by edge.
+
+Trimbium's forces ship with official names, clockwise from the top of the
+hexagon: Bolt, Lunar, Solar, Fragment, Planetar, Enigma. Trimbium′'s forces
+take their twin's name with a prime mark (Bolt'). Forces without a shipped name
+default to the parent's name plus a number ("Aether 1"). Defaults follow a
+renamed parent or twin. Renamed forces are stored and exported like other
+labels; unrenamed ones are not exported.
+
+Data (`geometry.js`): `forceShapes`, `constituents`, `forceIds`,
+`forceParentOf`, `forceColors`, `forceLayout(parent, separation, radius)`.
+Viewer and panel text: `forces.js`.
+
+### Open questions
+
+- **Relationships between forces.** The edges only outline each form. Whether
+  forces have relationships of their own, like the ring and triangles, is
+  undecided.
+- **Counts and the sums.** Derived points are sums of primals: `d = a+b`
+  (Aether 2), `e = b+c` (Trimbium 6), `f = c+a` (Shadow 4). If force counts
+  were additive, the primals would be Flux 0, Quantum 2, Psy 4. Either
+  Flux carries no forces of its own, or counts are not additive. Note that
+  2 + 4 + 6 = 12, the icosahedron's vertex count.
+- **Multiverse.** Aether and Shadow exist in the Multiverse world, so their
+  forces could appear there too. Not yet decided.
+- **Cost of separation.** Binding energy, or instability once separated, are
+  possible but undecided.
+
 ## Labels and persistence (`labels.js`)
 
 14 (or 8) display names loaded from a shipped JSON default, then merged with
@@ -181,6 +233,7 @@ app.js         world/view state machine, three.js scenes, transitions
 geometry.js    vertex coordinates (4D), edge groups, projection helpers
 tesseract.js   4D viewer — θ rotation, perspective projection to 3D
 fields.js      Fields viewer — field coloring, branches by mastery tier
+forces.js      Forces viewer — constituent forces, bound to separated
 stereo.js      stereoscopic camera pair utilities
 style.css
 ```

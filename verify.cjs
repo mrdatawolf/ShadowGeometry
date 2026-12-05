@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 async function run() {
-  for (const name of ['geometry.js', 'labels.js', 'app.js', 'stereo.js', 'tesseract.js', 'fields.js']) {
+  for (const name of ['geometry.js', 'labels.js', 'app.js', 'stereo.js', 'tesseract.js', 'fields.js', 'forces.js']) {
     new vm.SourceTextModule(fs.readFileSync(name, 'utf8'));
   }
   const geometry = new vm.SourceTextModule(fs.readFileSync('geometry.js', 'utf8'));
@@ -281,7 +281,44 @@ async function run() {
   const fieldsHtml=fs.readFileSync('index.html','utf8');
   assert(fieldsHtml.includes('id="fields-tab"')&&fieldsHtml.includes('>Fields</button>')&&fieldsHtml.includes('id="fields-panel"'),'Fields tab and panel must exist');
   assert.equal(l.getLabel('fieldX'),'Field X','Field names must default to placeholders');
-  await app.link(specifier=>specifier==='three'?three:specifier.includes('OrbitControls')?orbit:specifier==='./geometry.js'?model:specifier==='./stereo.js'?stereo:specifier==='./tesseract.js'?tesseract:specifier==='./fields.js'?fieldsModule:labels);
+  // Constituent forces (1.2.0): Trimbium 6, Shadow 4, Aether 2; primes share the structure; the rest unknown.
+  assert.deepEqual(Object.fromEntries(Object.entries(g.constituents).map(([id,c])=>[id,c.ids.length])),{e:6,ePrime:6,f:4,fPrime:4,d:2,dPrime:2});
+  assert.deepEqual(['e','f','d'].map(id=>g.constituents[id].shape),['hexagon','tetrahedron','pair']);
+  for(const id of ['a','b','c'])assert(!g.constituents[id]&&!g.constituents[`${id}Prime`],'Unknown elements must stay single points');
+  assert.equal(g.forceIds.length,24);assert.equal(new Set(g.forceIds).size,24);
+  for(const id of g.forceIds){const {parent,index}=g.forceParentOf[id];assert.equal(g.constituents[parent].ids[index],id);}
+  for(const id of g.constituents.e.ids){const twin=`ePrime${id.slice(-1)}`,hue=c=>Number(/hsl\((\d+)/.exec(g.forceColors[c])[1]);assert.equal((hue(twin)-hue(id)+360)%360,180,'Prime forces must use complementary hues');}
+  for(const [parent,c] of Object.entries(g.constituents)){
+    const bound=g.forceLayout(parent,0),free=g.forceLayout(parent,1);
+    assert(bound.positions.every(p=>p.every(v=>v===0)),'Bound forces must coincide as one point');
+    assert.equal(bound.binding,0);assert.equal(bound.growth,0);assert.equal(free.binding,0,'Fully separated forces must have no binding lines');assert.equal(free.growth,1);
+    const lengths=free.edges.map(([i,j])=>Math.hypot(...free.positions[i].map((v,k)=>v-free.positions[j][k])));
+    assert(lengths.every(x=>Math.abs(x-lengths[0])<1e-12),'Each separated form must be regular');
+    assert(g.forceLayout(parent,0.3).binding>0,'Binding lines must show while forces come apart');
+  }
+  assert.equal(g.forceLayout('a',1),null);
+  assert.equal(g.forceShapes.hexagon.edges.length,6);assert.equal(g.forceShapes.tetrahedron.edges.length,6);
+  assert.deepEqual(g.constituents.e.ids.map(l.getLabel),['Bolt','Lunar','Solar','Fragment','Planetar','Enigma'],'Trimbium forces must ship with their official names');
+  assert.equal(l.getLabel('ePrime4'),"Fragment'",'Prime forces must take their twin’s name with a prime mark');
+  assert.equal(l.getLabel('d1'),`${defaults.d} 1`,'Unnamed forces must default to the parent name and a number');
+  assert.equal(l.getLabel('fPrime4'),`${defaults.fPrime} 4`);
+  assert(!Object.hasOwn(l.getExportData().labels,'e1'),'Unrenamed forces must not be exported');
+  l.renameLabel('e2','Spindle');assert.equal(l.getLabel('e2'),'Spindle');assert.equal(l.getExportData().labels.e2,'Spindle');
+  l.renameLabel('d','Aeth');assert.equal(l.getLabel('d2'),'Aeth 2','Default force names must follow a renamed parent');
+  l.renameLabel('d',defaults.d);
+  assert.equal(l.getLabel('ePrime2'),"Spindle'",'Prime force names must follow a renamed twin');
+  const forcesModule=new vm.SourceTextModule(fs.readFileSync('forces.js','utf8'),{context});
+  await forcesModule.link(specifier=>specifier==='three'?three:specifier.includes('OrbitControls')?orbit:specifier==='./geometry.js'?model:labels);
+  await forcesModule.evaluate();const forcesTest=forcesModule.namespace;
+  const forceName=id=>({e:'Trim',e1:'One',e6:'Six',a:'Alpha'})[id]??id;
+  const boundStory=forcesTest.forceNarrative('e',0,forceName),freeStory=forcesTest.forceNarrative('e',1,forceName),unknownStory=forcesTest.forceNarrative('a',1,forceName);
+  assert.equal(boundStory.count,6);assert.equal(boundStory.subtitle,'6 forces · a hexagon');
+  assert(boundStory.paragraphs.join(' ').includes('can be separated'),'Bound text must say the forces can be separated');
+  assert(freeStory.paragraphs.join(' ').includes('One')&&freeStory.paragraphs.join(' ').includes('Six'),'Separated text must name the forces');
+  assert.equal(unknownStory.known,false);assert.equal(unknownStory.subtitle,'Forces unknown');
+  assert.equal(forcesTest.forceNarrative('d',1,forceName).subtitle,'2 forces · a bound pair');
+  assert(fieldsHtml.includes('id="forces-tab"')&&fieldsHtml.includes('>Forces</button>')&&fieldsHtml.includes('id="forces-panel"')&&fieldsHtml.includes('id="forces-separation"'),'Forces tab, panel and slider must exist');
+  await app.link(specifier=>specifier==='three'?three:specifier.includes('OrbitControls')?orbit:specifier==='./geometry.js'?model:specifier==='./stereo.js'?stereo:specifier==='./tesseract.js'?tesseract:specifier==='./fields.js'?fieldsModule:specifier==='./forces.js'?forcesModule:labels);
   await app.evaluate();const appTest=app.namespace;
   const clockwiseOrder=points=>{
     const center={x:points.reduce((sum,p)=>sum+p.x,0)/points.length,y:points.reduce((sum,p)=>sum+p.y,0)/points.length};
@@ -452,6 +489,7 @@ async function run() {
   assert(pageHtml.includes('id="mv-stereo-bookmarks-empty"'),'mv-stereo-bookmarks-empty element must exist');
   console.log('PASS: stereo camera ordering, vertical alignment, paired rendering and per-eye occlusion; border feedback, geometry, fold order, shadow triangles, reveal, saved preferences and bookmarks; fourth-dimension rotation/projection and g/gPrime separation.');
   console.log('PASS: Fields — 0 : 1 : φ profiles, felt-field cycle, 1/2/2 branches by tier, opposite routes, narrative, home view, field names.');
+  console.log('PASS: Forces — 6/4/2 constituents and primes, bound/separated layouts, regular forms, force names, narrative, tab.');
   console.log('PASS: Multiverse geometry — cube positions, edges, square, node sets, w-values, home direction.');
   console.log('PASS: Multiverse panel — stage text, shadow tool, save-angle form, bookmarks, label editor all present.');
   console.log('Edge counts:', counts);

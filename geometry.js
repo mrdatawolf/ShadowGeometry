@@ -233,3 +233,38 @@ export function getShadowAlignment(points,corners,tolerance=0.01){
   }
   return {alignedPairs,kind:corners===6&&alignedPairs>=4?'hexagon':corners===10?'ten':'other'};
 }
+
+// Constituent forces (1.2.0): the next level down. A point with known forces
+// is a small figure whose forces are bound so tightly it reads as one point;
+// they can now be pulled apart. Each known count echoes a figure above it:
+// Trimbium's 6 a hexagon (the Greater ring), Shadow's 4 a tetrahedron (half
+// the Multiverse cube), Aether's 2 a bound pair (a duality axis). Primes share
+// their partner's structure. Points not listed stay single: forces unknown.
+// Inner relationships between forces are undecided; the edges here only
+// outline each form.
+const tetra=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(p=>p.map(v=>v/Math.sqrt(3)));
+export const forceShapes={
+  pair:{offsets:[[-1,0,0],[1,0,0]],edges:[[0,1]]},
+  tetrahedron:{offsets:tetra,edges:[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]]},
+  // Clockwise from the top, like the a–d–b–e–c–f ring.
+  hexagon:{offsets:[0,1,2,3,4,5].map(i=>[Math.sin(i*Math.PI/3),Math.cos(i*Math.PI/3),0]),edges:[0,1,2,3,4,5].map(i=>[i,(i+1)%6])}
+};
+const knownForces={e:'hexagon',f:'tetrahedron',d:'pair'};
+export const constituents=Object.fromEntries(Object.entries(knownForces).flatMap(([id,shape])=>[id,`${id}Prime`].map(parent=>
+  [parent,{shape,ids:forceShapes[shape].offsets.map((_,i)=>`${parent}${i+1}`)}])));
+export const forceIds=Object.values(constituents).flatMap(c=>c.ids);
+export const forceParentOf=Object.fromEntries(Object.entries(constituents).flatMap(([parent,c])=>c.ids.map((id,i)=>[id,{parent,index:i}])));
+// Forces fan out around their parent's hue; primes stay complementary.
+export const forceColors=Object.fromEntries(forceIds.map(id=>{
+  const {parent,index}=forceParentOf[id],n=constituents[parent].ids.length;
+  return [id,`hsl(${(vertexHues[parent]+(index-(n-1)/2)*16+360)%360}, 72%, 68%)`];
+}));
+// Separation 0 (bound) to 1 (separated): forces spread out first, binding
+// lines stretch then break, and the form's outline grows in last.
+const ramp=(t,start,end)=>{const x=Math.min(1,Math.max(0,(t-start)/(end-start)));return x*x*(3-2*x);};
+export function forceLayout(parent,separation,radius=1){
+  const c=constituents[parent];if(!c)return null;
+  const spread=ramp(separation,0,0.6),growth=ramp(separation,0.45,1);
+  return {spread,growth,binding:separation<=0?0:Math.min(spread*1.6,1)*(1-ramp(separation,0.6,0.85)),
+    positions:forceShapes[c.shape].offsets.map(p=>p.map(v=>v*radius*spread)),edges:forceShapes[c.shape].edges};
+}

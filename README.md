@@ -23,6 +23,7 @@ shows how the flat hexagon's "laws" are an accident of viewing angle. See
   - [Cross-eyed stereo tab](#cross-eyed-stereo-tab)
   - [The fourth view (4D tab)](#the-fourth-view-4d-tab)
   - [The three fields (Fields tab)](#the-three-fields-fields-tab)
+  - [Constituent forces (Forces tab)](#constituent-forces-forces-tab)
 - [Project structure](#project-structure)
 - [Testing](#testing)
 - [Specification judgment calls](#specification-judgment-calls)
@@ -245,6 +246,24 @@ all three fields equally. Field names are placeholders; rename them under
 **Field names** (they save, export and import with the other labels). See
 [SPEC.md](SPEC.md#fields-110-greater-only) for the model.
 
+### Constituent forces (Forces tab)
+
+The Greater world's **Forces** tab goes one level down. Some points are made
+of smaller forces, bound so tightly they read as one point, and it is now
+known that they can be separated. Trimbium has 6 forces, Shadow 4 and Aether
+2; their primes match. Flux, Quantum and Psy stay single points because
+their forces are unknown.
+
+Pick an element and move the **Bound ↔ Separated** slider, or press
+**Separate**. The forces spread out of the point, the binding lines to the
+center stretch and break, and the form grows out of them: a hexagon for
+Trimbium, a tetrahedron for Shadow, a pair for Aether. **Show on the whole
+solid** applies the same separation to every element in place on the
+icosahedron; click any element there to select it. Trimbium's forces are
+Bolt, Lunar, Solar, Fragment, Planetar and Enigma (primes add a prime mark);
+the others are numbered until named. Rename forces under **Force names**. See [SPEC.md](SPEC.md#constituent-forces-120-greater-only)
+for the model and its open questions.
+
 ## Project structure
 
 ```
@@ -255,6 +274,7 @@ labels.js               label/slice config loading, localStorage merge, export/i
 stereo.js               cross-eyed stereo viewer
 tesseract.js             fourth-dimension (tesseract) viewer
 fields.js               three-fields viewer and panel narrative
+forces.js               constituent-forces viewer and panel narrative
 style.css
 labels.default.json     placeholder display names for the 14 points
 slices.default.json     shipped slice bookmarks
@@ -294,6 +314,8 @@ and actual shadow drawing commands using a mock canvas. It verifies:
 - The three-field model: 0 : 1 : φ profiles, the felt-field cycle, 1/2/2
   branches by mastery tier, routes to the opposite vertex, the panel
   narrative, and that the Fields home view shows all twelve vertices apart.
+- The constituent-force model: 6/4/2 forces and their primes, bound and
+  separated layouts, regular forms, force names and the panel narrative.
 
 It does not perform a WebGL/browser rendering test — human stereo fusion and
 actual WebGL rendering require checking the page in a browser. The reference
