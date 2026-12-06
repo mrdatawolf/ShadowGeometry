@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 async function run() {
-  for (const name of ['geometry.js', 'labels.js', 'app.js', 'stereo.js', 'tesseract.js', 'fields.js', 'forces.js']) {
+  for (const name of ['geometry.js', 'labels.js', 'app.js', 'stereo.js', 'tesseract.js', 'fields.js', 'forces.js', 'helix.js']) {
     new vm.SourceTextModule(fs.readFileSync(name, 'utf8'));
   }
   const geometry = new vm.SourceTextModule(fs.readFileSync('geometry.js', 'utf8'));
@@ -137,7 +137,7 @@ async function run() {
   const canvas={clientWidth:320,clientHeight:280,style:{},getContext:()=>canvasContext};
   const dom={viewport:{clientHeight:560},shadow:canvas,'shadow-shape':{textContent:''},'scene-card':{dataset:{}}};
   context.document.getElementById=id=>dom[id];context.devicePixelRatio=1;
-  const three=new vm.SyntheticModule(['Vector3','MathUtils'],function(){this.setExport('Vector3',Vector3);this.setExport('MathUtils',{clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),lerp:(a,b,t)=>a+(b-a)*t});},{context});
+  const three=new vm.SyntheticModule(['Vector3','MathUtils','Curve'],function(){this.setExport('Vector3',Vector3);this.setExport('Curve',class {});this.setExport('MathUtils',{clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),lerp:(a,b,t)=>a+(b-a)*t});},{context});
   const orbit=new vm.SyntheticModule(['OrbitControls'],function(){this.setExport('OrbitControls',class {});},{context});
   const appSource=fs.readFileSync('app.js','utf8');
   const testHooks=`
@@ -318,7 +318,25 @@ async function run() {
   assert.equal(unknownStory.known,false);assert.equal(unknownStory.subtitle,'Forces unknown');
   assert.equal(forcesTest.forceNarrative('d',1,forceName).subtitle,'2 forces · a bound pair');
   assert(fieldsHtml.includes('id="forces-tab"')&&fieldsHtml.includes('>Forces</button>')&&fieldsHtml.includes('id="forces-panel"')&&fieldsHtml.includes('id="forces-separation"'),'Forces tab, panel and slider must exist');
-  await app.link(specifier=>specifier==='three'?three:specifier.includes('OrbitControls')?orbit:specifier==='./geometry.js'?model:specifier==='./stereo.js'?stereo:specifier==='./tesseract.js'?tesseract:specifier==='./fields.js'?fieldsModule:specifier==='./forces.js'?forcesModule:labels);
+  // Helix (1.4.0): the 2D figure travels and turns; twins wind the mirror helix.
+  const helixModule=new vm.SourceTextModule(fs.readFileSync('helix.js','utf8'),{context});
+  await helixModule.link(specifier=>specifier==='three'?three:specifier.includes('OrbitControls')?orbit:specifier==='./geometry.js'?model:labels);
+  await helixModule.evaluate();const h=helixModule.namespace;
+  const close=(p,q)=>p.every((v,i)=>Math.abs(v-q[i])<1e-9);
+  for(const [ids,positions] of [[g.outerIds,g.flatPositions],[['d','b','c','f'],g.squarePositions]]){
+    const strands=h.helixStrands(ids,positions);assert.equal(strands.length,ids.length);
+    const cx=ids.reduce((a,id)=>a+positions[id][0],0)/ids.length,cy=ids.reduce((a,id)=>a+positions[id][1],0)/ids.length;
+    for(const strand of strands){
+      const [x,y]=positions[strand.id];
+      assert(close(h.helixPoint(strand,0,2),[-h.HELIX_LENGTH/2,y-cy,x-cx]),'At the start the helix slice must be the flat figure');
+      assert(close(h.helixPoint(strand,0.25,2,1),h.helixPoint(strand,0.25,2,-1)),'Twins must meet every half turn');
+      assert(!close(h.helixPoint(strand,0.1,2,1),h.helixPoint(strand,0.1,2,-1)),'Twins must separate between meetings');
+      assert(close(h.helixPoint(strand,1,2).slice(1),h.helixPoint(strand,0,2).slice(1)),'Whole turns must bring each type back to its flat position');
+      assert(Math.abs(Math.hypot(...h.helixPoint(strand,0.37,3).slice(1))-strand.radius)<1e-9,'Each type must keep its radius along the helix');
+    }
+  }
+  assert(fieldsHtml.includes('id="helix-tab"')&&fieldsHtml.includes('id="mv-helix-tab"')&&fieldsHtml.includes('id="helix-speed"')&&fieldsHtml.includes('id="mv-helix-speed"'),'Helix tabs and speed sliders must exist in both worlds');
+  await app.link(specifier=>specifier==='three'?three:specifier.includes('OrbitControls')?orbit:specifier==='./geometry.js'?model:specifier==='./stereo.js'?stereo:specifier==='./tesseract.js'?tesseract:specifier==='./fields.js'?fieldsModule:specifier==='./forces.js'?forcesModule:specifier==='./helix.js'?helixModule:labels);
   await app.evaluate();const appTest=app.namespace;
   const clockwiseOrder=points=>{
     const center={x:points.reduce((sum,p)=>sum+p.x,0)/points.length,y:points.reduce((sum,p)=>sum+p.y,0)/points.length};
@@ -490,6 +508,7 @@ async function run() {
   console.log('PASS: stereo camera ordering, vertical alignment, paired rendering and per-eye occlusion; border feedback, geometry, fold order, shadow triangles, reveal, saved preferences and bookmarks; fourth-dimension rotation/projection and g/gPrime separation.');
   console.log('PASS: Fields — 0 : 1 : φ profiles, felt-field cycle, 1/2/2 branches by tier, opposite routes, narrative, home view, field names.');
   console.log('PASS: Forces — 6/4/2 constituents and primes, bound/separated layouts, regular forms, force names, narrative, tab.');
+  console.log('PASS: Helix — slice starts as the flat figure, radii hold, whole turns return, twins meet every half turn, tabs in both worlds.');
   console.log('PASS: Multiverse geometry — cube positions, edges, square, node sets, w-values, home direction.');
   console.log('PASS: Multiverse panel — stage text, shadow tool, save-angle form, bookmarks, label editor all present.');
   console.log('Edge counts:', counts);

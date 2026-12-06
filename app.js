@@ -4,7 +4,8 @@ import {StereoViewer} from './stereo.js';
 import {TesseractViewer} from './tesseract.js';
 import {FieldsViewer,fieldNarrative} from './fields.js';
 import {ForcesViewer,forceNarrative} from './forces.js';
-import {activeNodes,vertexColors,edges,flatPositions,solidPositions,solidHomeDirection,sums,findVisualSnap,getShadowDiagram,getShadowAlignment,getOccludedVertexIds,greaterVertexW,multiverseNodes,cubePositions,cubeEdges,multiverseVertexW,squarePositions,squareEdges,cubeHomeDirection,fieldIds,fieldColors,fieldProfiles,fieldMembers,constituents,forceColors} from './geometry.js';
+import {HelixViewer} from './helix.js';
+import {activeNodes,vertexColors,edges,outerIds,flatPositions,solidPositions,solidHomeDirection,sums,findVisualSnap,getShadowDiagram,getShadowAlignment,getOccludedVertexIds,greaterVertexW,multiverseNodes,cubePositions,cubeEdges,multiverseVertexW,squarePositions,squareEdges,cubeHomeDirection,fieldIds,fieldColors,fieldProfiles,fieldMembers,constituents,forceColors} from './geometry.js';
 import {loadConfig,getLabel,getSlices,getPreferences,setPreferences,subscribe,renameLabel,saveSlice,renameSlice,deleteSlice,exportConfig,importConfig,persistenceMessage} from './labels.js';
 
 const $=id=>document.getElementById(id);
@@ -25,7 +26,8 @@ let scene,camera,renderer,controls;
 let activeView='flat',requestedStage=1,stereoViewer,tesseractViewer;
 let fieldsViewer,fieldsVertex='a',fieldsTier='aligned';
 let forcesViewer,forcesElement='e',forcesSeparation=0;
-const standaloneViews=['stereo','tesseract','fields','forces'];
+let helixViewer,mvHelixViewer;
+const standaloneViews=['stereo','tesseract','fields','forces','helix'];
 // The last world and tab are remembered in this browser, so a reload reopens them.
 const TAB_KEY='shadowGeometry.lastTab';
 function saveTab(){try{localStorage.setItem(TAB_KEY,JSON.stringify({world:activeWorld,greater:activeView,multiverse:activeMvView}));}catch{}}
@@ -505,12 +507,33 @@ function updateMvGeometry(){
     if(!isFlat){const a=line.geometry.attributes.position;a.setXYZ(0,...cubePositions[from]);a.setXYZ(1,...cubePositions[to]);a.needsUpdate=true;line.geometry.computeBoundingSphere();}
   }
 }
+// The 2D figure's edges as the helix slice draws them: ring, then the primal and derived triangles.
+const greaterHelixEdges=edges.filter(e=>e.group==='hexRing'||e.group==='triangles').map(({from,to,group})=>({from,to,color:group==='hexRing'?'#55627a':colors[sums[from]?'derived':'primal']}));
+// Builds a Helix viewer and wires its controls; prefix is '' for Greater, 'mv-' for Multiverse.
+function startHelix(prefix,options){
+  const el=id=>$(`${prefix}helix-${id}`);
+  const showProgress=progress=>{el('progress').value=Math.round(progress*1000);el('progress-value').value=`turn ${(progress*viewer.turns).toFixed(2)}`;};
+  const showSpeed=()=>{el('speed-value').value=`${Number(el('speed').value)}×`;};
+  let viewer;
+  try{viewer=new HelixViewer(el('viewport'),{...options,labelsContainer:el('labels'),onProgress:showProgress});el('message').hidden=true;}
+  catch(error){el('message').textContent=`Helix view could not start: ${error.message}`;return null;}
+  el('play').onclick=()=>{viewer.setPlaying(!viewer.playing);el('play').textContent=viewer.playing?'Pause':'Play';};
+  el('speed').oninput=()=>{viewer.setSpeed(Number(el('speed').value));showSpeed();};
+  el('speed-default').onclick=()=>{el('speed').value=1;viewer.setSpeed(1);showSpeed();};
+  el('progress').oninput=()=>{viewer.setProgress(el('progress').value/1000);showProgress(viewer.progress);};
+  el('turns').oninput=()=>{const turns=Number(el('turns').value);viewer.setTurns(turns);el('turns-value').value=`${turns} turn${turns===1?'':'s'}`;showProgress(viewer.progress);};
+  el('twins').onchange=()=>viewer.setTwins(el('twins').checked);
+  el('home').onclick=()=>viewer.reset();
+  el('axis').onclick=()=>viewer.viewDownAxis();
+  return viewer;
+}
 async function main(){
   await loadConfig();setup();editor();fieldsEditor();mvEditor();subscribe(refresh);refresh();
   const selectView=name=>{
     activeView=name;saveTab();
     $('explorer-panel').hidden=standaloneViews.includes(name);
-    $('stereo-panel').hidden=name!=='stereo';$('tesseract-panel').hidden=name!=='tesseract';$('fields-panel').hidden=name!=='fields';$('forces-panel').hidden=name!=='forces';
+    $('stereo-panel').hidden=name!=='stereo';$('tesseract-panel').hidden=name!=='tesseract';$('fields-panel').hidden=name!=='fields';$('forces-panel').hidden=name!=='forces';$('helix-panel').hidden=name!=='helix';
+    if(name!=='helix')helixViewer?.setActive(false);
     $('explorer-panel').setAttribute('aria-labelledby',`${name==='flat'?'flat':'explorer'}-tab`);
     for(const mode of modes){
       $(`${mode}-tab`).setAttribute('aria-selected',String(mode===name));
@@ -547,6 +570,10 @@ async function main(){
         forcesViewer.setActive(true);$('forces-message').hidden=true;
       }catch(error){$('forces-message').textContent=`Forces view could not start: ${error.message}`;}
       stereoViewer?.setActive(false);tesseractViewer?.setActive(false);fieldsViewer?.setActive(false);
+    }else if(name==='helix'){
+      helixViewer??=startHelix('',{ids:outerIds,positions:flatPositions,edges:greaterHelixEdges,ariaLabel:'The six types travelling through a helix'});
+      helixViewer?.setActive(true);
+      stereoViewer?.setActive(false);tesseractViewer?.setActive(false);fieldsViewer?.setActive(false);forcesViewer?.setActive(false);
     }else{stereoViewer?.setActive(false);tesseractViewer?.setActive(false);fieldsViewer?.setActive(false);forcesViewer?.setActive(false);resize();}
   };
   const createTesseractViewer=()=>{
@@ -558,7 +585,7 @@ async function main(){
     };
     return viewer;
   };
-  const modes=['flat','explorer','stereo','tesseract','fields','forces'];
+  const modes=['flat','explorer','stereo','tesseract','fields','forces','helix'];
   for(const mode of modes){
     $(`${mode}-tab`).onclick=()=>selectView(mode);
     $(`${mode}-tab`).onkeydown=event=>{
@@ -589,10 +616,11 @@ async function main(){
   };
   const selectMvView=name=>{
     activeMvView=name;saveTab();mvPanel();
-    const mvModes=['mv-flat','mv-explorer','mv-stereo','mv-tesseract'];
+    const mvModes=['mv-flat','mv-explorer','mv-stereo','mv-tesseract','mv-helix'];
     $('mv-explorer-panel').hidden=name!=='mv-flat'&&name!=='mv-explorer';
     $('mv-stereo-panel').hidden=name!=='mv-stereo';
-    $('mv-tesseract-panel').hidden=name!=='mv-tesseract';
+    $('mv-tesseract-panel').hidden=name!=='mv-tesseract';$('mv-helix-panel').hidden=name!=='mv-helix';
+    if(name!=='mv-helix')mvHelixViewer?.setActive(false);
     for(const mode of mvModes){
       $(`${mode}-tab`).setAttribute('aria-selected',String(mode===name));
       $(`${mode}-tab`).tabIndex=mode===name?0:-1;
@@ -622,6 +650,10 @@ async function main(){
         mvTesseractViewer.setActive(true);$('mv-tesseract-message').hidden=true;
       }catch(error){$('mv-tesseract-message').textContent=`Fourth view could not start: ${error.message}`;}
       mvStereoViewer?.setActive(false);
+    }else if(name==='mv-helix'){
+      mvHelixViewer??=startHelix('mv-',{ids:['d','b','c','f'],positions:squarePositions,edges:squareEdges.map(([from,to])=>({from,to,color:colors.primal})),ariaLabel:'The four types travelling through a helix'});
+      mvHelixViewer?.setActive(true);
+      mvStereoViewer?.setActive(false);mvTesseractViewer?.setActive(false);
     }else{mvStereoViewer?.setActive(false);mvTesseractViewer?.setActive(false);}
   };
   const selectWorld=name=>{
@@ -631,12 +663,12 @@ async function main(){
     $('greater-view-tabs').hidden=name!=='greater';
     $('multiverse-view-tabs').hidden=name==='greater';
     if(name==='greater'){
-      $('mv-explorer-panel').hidden=true;$('mv-stereo-panel').hidden=true;$('mv-tesseract-panel').hidden=true;
-      mvTesseractViewer?.setActive(false);mvStereoViewer?.setActive(false);
+      $('mv-explorer-panel').hidden=true;$('mv-stereo-panel').hidden=true;$('mv-tesseract-panel').hidden=true;$('mv-helix-panel').hidden=true;
+      mvTesseractViewer?.setActive(false);mvStereoViewer?.setActive(false);mvHelixViewer?.setActive(false);
       selectView(activeView);
     }else{
-      $('explorer-panel').hidden=true;$('stereo-panel').hidden=true;$('tesseract-panel').hidden=true;$('fields-panel').hidden=true;$('forces-panel').hidden=true;
-      stereoViewer?.setActive(false);tesseractViewer?.setActive(false);fieldsViewer?.setActive(false);forcesViewer?.setActive(false);
+      $('explorer-panel').hidden=true;$('stereo-panel').hidden=true;$('tesseract-panel').hidden=true;$('fields-panel').hidden=true;$('forces-panel').hidden=true;$('helix-panel').hidden=true;
+      stereoViewer?.setActive(false);tesseractViewer?.setActive(false);fieldsViewer?.setActive(false);forcesViewer?.setActive(false);helixViewer?.setActive(false);
       selectMvView(activeMvView);
     }
   };
@@ -651,7 +683,7 @@ async function main(){
   $('forces-whole').onchange=()=>forcesViewer?.setWholeSolid($('forces-whole').checked);
   $('forces-home').onclick=()=>forcesViewer?.reset();
   $('multiverse-world-btn').onclick=()=>selectWorld('multiverse');
-  const mvModes=['mv-flat','mv-explorer','mv-stereo','mv-tesseract'];
+  const mvModes=['mv-flat','mv-explorer','mv-stereo','mv-tesseract','mv-helix'];
   for(const mode of mvModes){
     $(`${mode}-tab`).onclick=()=>selectMvView(mode);
     $(`${mode}-tab`).onkeydown=event=>{

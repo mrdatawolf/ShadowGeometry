@@ -106,7 +106,7 @@ visible nodes and odd for hidden nodes. The 4D w-values place visible at
 
 ## View tabs
 
-Both worlds expose four tabs: **2D · 3D · Stereo · 4D**. The Greater world
+Both worlds expose **2D · 3D · Stereo · 4D** and **Helix**. The Greater world
 adds **Fields** and **Forces** (see below).
 
 **2D** — Orthographic flat projection with a live shadow canvas. The shadow
@@ -214,6 +214,33 @@ Viewer and panel text: `forces.js`.
 - **Cost of separation.** Binding energy, or instability once separated, are
   possible but undecided.
 
+## Helix (1.4.0, both worlds)
+
+A **Helix** tab, last in each world's tab row, follows the 2D types through a
+helix. The flat figure (the hexagon a–f in the Greater, the square d/b/c/f in
+the Multiverse) travels along an axis and turns as it goes, so each type
+traces its own strand:
+
+- Each type keeps its distance and angle from the figure's centroid. At the
+  start of the axis the slice is exactly the 2D figure, seen from the start.
+- In the Greater, the primal and derived triangles become two interleaved
+  strands of three.
+- **Hidden twins** (toggle) wind a mirror helix with the opposite twist. They
+  meet their partner every half turn, where the 2D view saw one point. Rungs
+  join each type to its twin along the path.
+- The moving slice draws the figure's edges (Greater: ring plus primal and
+  derived triangles; Multiverse: the square). Strands are bright behind the
+  slice and dim ahead of it.
+
+Controls: Play/Pause, **Speed** (0–4×, one pass in 12 s at 1×), a position
+slider that follows playback and can scrub, **Twist** (1–6 turns), Reset
+view, and **Look down the axis**, which stands where a 2D observer stands:
+the helix collapses to circles and only the figure turning is left.
+
+Pure helpers (`helix.js`): `helixStrands(ids, positions)`,
+`helixPoint(strand, progress, turns, hand)`, `HELIX_LENGTH`. Viewer:
+`HelixViewer`.
+
 ## Labels and persistence (`labels.js`)
 
 14 (or 8) display names loaded from a shipped JSON default, then merged with
@@ -234,6 +261,7 @@ geometry.js    vertex coordinates (4D), edge groups, projection helpers
 tesseract.js   4D viewer — θ rotation, perspective projection to 3D
 fields.js      Fields viewer — field coloring, branches by mastery tier
 forces.js      Forces viewer — constituent forces, bound to separated
+helix.js       Helix viewer — the 2D types travelling and turning along an axis
 stereo.js      stereoscopic camera pair utilities
 style.css
 ```

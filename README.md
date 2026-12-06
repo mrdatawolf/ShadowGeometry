@@ -275,6 +275,7 @@ stereo.js               cross-eyed stereo viewer
 tesseract.js             fourth-dimension (tesseract) viewer
 fields.js               three-fields viewer and panel narrative
 forces.js               constituent-forces viewer and panel narrative
+helix.js                helix viewer: the 2D types travelling and turning along an axis
 style.css
 labels.default.json     placeholder display names for the 14 points
 slices.default.json     shipped slice bookmarks
