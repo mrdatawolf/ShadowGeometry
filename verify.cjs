@@ -100,12 +100,27 @@ async function run() {
   assert.equal(g.getOccludedVertexIds([{id:'left',x:-1,y:0,depth:0},{id:'right',x:1,y:0,depth:1}]).size,0);
   assert.equal(g.getOccludedVertexIds([{id:'one',x:0,y:0,depth:1},{id:'two',x:0,y:0,depth:1}]).size,0,'Equal-depth vertices must not arbitrarily hide one another');
   const defaults = JSON.parse(fs.readFileSync('labels.default.json', 'utf8'));
-  assert.deepEqual(JSON.parse(fs.readFileSync('slices.default.json', 'utf8')), []);
+  // Shipped bookmarks: Earth 85 is the home ring order, Earth 58 the board's
+  // order, read clockwise from the top of the screen.
+  const earth = JSON.parse(fs.readFileSync('slices.default.json', 'utf8'));
+  assert.deepEqual(earth.map(s=>s.name), ['Earth 85','Earth 58']);
+  const indexHtml = fs.readFileSync('index.html', 'utf8');
+  assert.deepEqual(JSON.parse(/<script id="default-slices" type="application\/json">(.*?)<\/script>/.exec(indexHtml)[1]), earth, 'Inline bookmark fallback must match slices.default.json');
+  const ringOrder = ({position,target,up}) => {
+    const view = position.map((v,i)=>v-target[i]), n = Math.hypot(...view), back = view.map(v=>v/n);
+    const u = up.map((v,i)=>v-up.reduce((s,x,k)=>s+x*back[k],0)*back[i]);
+    const right = [u[1]*back[2]-u[2]*back[1], u[2]*back[0]-u[0]*back[2], u[0]*back[1]-u[1]*back[0]];
+    const dotE = (a,b)=>a.reduce((s,x,k)=>s+x*b[k],0);
+    return g.outerIds.map(id=>({id,angle:(Math.atan2(dotE(g.solidPositions[id],right),dotE(g.solidPositions[id],u))+2*Math.PI+1e-6)%(2*Math.PI)})).sort((a,b)=>a.angle-b.angle).map(p=>p.id);
+  };
+  assert.deepEqual(ringOrder(earth[0].camera), ['a','d','b','e','c','f'], 'Earth 85: Flux top, then Aether, Quantum, Trimbium, Sub-Quantum, Shadow');
+  assert.deepEqual(ringOrder(earth[1].camera), ['e','b','d','a','f','c'], 'Earth 58: Trimbium top, Quantum upper right, Sub-Quantum upper left');
+  let shippedSlices = [];
   let stored = null, confirmation = true;
   const context = vm.createContext({
     structuredClone, Blob, Date, Math, JSON, Set, Object, Error,
     document: {querySelector: () => ({textContent: JSON.stringify(defaults)})},
-    fetch: async url => ({ok: true, json: async () => url.startsWith('labels') ? defaults : []}),
+    fetch: async url => ({ok: true, json: async () => url.startsWith('labels') ? defaults : shippedSlices}),
     localStorage: {getItem: () => stored, setItem: (key, value) => {stored = value;}},
     confirm: () => confirmation
   });
@@ -138,7 +153,15 @@ async function run() {
   const dom={viewport:{clientHeight:560},shadow:canvas,'shadow-shape':{textContent:''},'scene-card':{dataset:{}}};
   context.document.getElementById=id=>dom[id];context.devicePixelRatio=1;
   const three=new vm.SyntheticModule(['Vector3','MathUtils','Curve'],function(){this.setExport('Vector3',Vector3);this.setExport('Curve',class {});this.setExport('MathUtils',{clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),lerp:(a,b,t)=>a+(b-a)*t});},{context});
-  const orbit=new vm.SyntheticModule(['OrbitControls'],function(){this.setExport('OrbitControls',class {});},{context});
+  // controls.js wraps ArcballControls, which needs a real browser; this stand-in
+  // keeps the same pose semantics (position, target and up) for the viewers.
+  const controlsStub=new vm.SyntheticModule(['createControls','syncControls','fitControls','setPose','poseTween','getPose'],function(){
+    this.setExport('createControls',()=>({target:new Vector3(),enabled:false,update(){},addEventListener(){},dispose(){}}));
+    this.setExport('syncControls',()=>{});this.setExport('fitControls',()=>{});
+    this.setExport('setPose',(camera,controls,{position,target,up})=>{controls.target=new Vector3(...target);camera.position=new Vector3(...position);if(up)camera.up=new Vector3(...up);camera.lookAt?.(controls.target);});
+    this.setExport('poseTween',()=>()=>{});
+    this.setExport('getPose',(camera,controls)=>({position:camera.position.toArray(),target:controls.target.toArray(),up:camera.up.toArray()}));
+  },{context});
   const appSource=fs.readFileSync('app.js','utf8');
   const testHooks=`
     export function initHomeCheck(){
@@ -178,7 +201,7 @@ async function run() {
   `;
   const app=new vm.SourceTextModule(appSource.slice(0,appSource.lastIndexOf('\nmain().catch'))+testHooks,{context});
   const stereo=new vm.SourceTextModule(fs.readFileSync('stereo.js','utf8'),{context});
-  await stereo.link(specifier=>specifier==='three'?three:specifier.includes('OrbitControls')?orbit:specifier==='./geometry.js'?model:labels);
+  await stereo.link(specifier=>specifier==='three'?three:specifier==='./controls.js'?controlsStub:specifier==='./geometry.js'?model:labels);
   await stereo.evaluate();
   const fakeCamera=()=>({left:-4,right:4,position:new Vector3(),up:new Vector3(0,1,0),matrixWorld:{columns:[]},lookAt(target){const direction=this.position.clone().sub(target).normalize(),right=this.up.clone().cross(direction).normalize();this.matrixWorld.columns=[right,direction.clone().cross(right),direction];},updateMatrixWorld(){},updateProjectionMatrix(){}});
   const stereoInstance=Object.create(stereo.namespace.StereoViewer.prototype);
@@ -202,7 +225,7 @@ async function run() {
   }
   assert(stereoInstance.lines.filter(l=>l.edge.group==='icosahedronExtra').every(l=>!l.line.visible),'Stereo entry must preserve orbit-triggered reveal');
   stereoInstance.status={textContent:''};stereoInstance.snapPending=true;stereoInstance.tween={};
-  const savedStereo={position:[3,4,5],target:[0.1,0.2,0.3]};
+  const savedStereo={position:[3,4,5],target:[0.1,0.2,0.3],up:[0,0.8,-0.6]};
   stereoInstance.visit(savedStereo,'Alignment');
   assert.deepEqual(JSON.parse(JSON.stringify(stereoInstance.getView())),savedStereo,'Stereo bookmark recall must restore the saved central camera exactly');
   assert.equal(stereoInstance.snapPending,false,'Bookmark recall must cancel queued snapping');
@@ -229,7 +252,7 @@ async function run() {
     assert.deepEqual(Array.from(zero.screenLeft.position),Array.from(zero.screenRight.position));
   }
   const tesseract=new vm.SourceTextModule(fs.readFileSync('tesseract.js','utf8'),{context});
-  await tesseract.link(specifier=>specifier==='three'?three:specifier.includes('OrbitControls')?orbit:specifier==='./geometry.js'?model:labels);
+  await tesseract.link(specifier=>specifier==='three'?three:specifier==='./controls.js'?controlsStub:specifier==='./geometry.js'?model:labels);
   await tesseract.evaluate();
   const tesseractInstance=Object.create(tesseract.namespace.TesseractViewer.prototype);
   tesseractInstance.theta=0;
@@ -266,7 +289,7 @@ async function run() {
   assert.equal(new Set(Object.values(g.feltFieldOf)).size,3,'The felt fields must form a single cycle');
   assert.deepEqual(g.tierBranchKinds,{aligned:['kin'],adept:['kin','felt'],master:['kin','felt','blind']});
   const fieldsModule=new vm.SourceTextModule(fs.readFileSync('fields.js','utf8'),{context});
-  await fieldsModule.link(specifier=>specifier==='three'?three:specifier.includes('OrbitControls')?orbit:specifier==='./geometry.js'?model:labels);
+  await fieldsModule.link(specifier=>specifier==='three'?three:specifier==='./controls.js'?controlsStub:specifier==='./geometry.js'?model:labels);
   await fieldsModule.evaluate();const fieldsTest=fieldsModule.namespace;
   const name=id=>({a:'Alpha',f:'Kin',ePrime:'Mirror',fieldX:'Ex',fieldY:'Why',fieldZ:'Zed'})[id]??id;
   assert.deepEqual(['aligned','adept','master'].map(tier=>fieldsTest.fieldNarrative('a',tier,name).open),[1,3,5],'Open branch count must follow the mastery tier');
@@ -308,7 +331,7 @@ async function run() {
   l.renameLabel('d',defaults.d);
   assert.equal(l.getLabel('ePrime2'),"Spindle'",'Prime force names must follow a renamed twin');
   const forcesModule=new vm.SourceTextModule(fs.readFileSync('forces.js','utf8'),{context});
-  await forcesModule.link(specifier=>specifier==='three'?three:specifier.includes('OrbitControls')?orbit:specifier==='./geometry.js'?model:labels);
+  await forcesModule.link(specifier=>specifier==='three'?three:specifier==='./controls.js'?controlsStub:specifier==='./geometry.js'?model:labels);
   await forcesModule.evaluate();const forcesTest=forcesModule.namespace;
   const forceName=id=>({e:'Trim',e1:'One',e6:'Six',a:'Alpha'})[id]??id;
   const boundStory=forcesTest.forceNarrative('e',0,forceName),freeStory=forcesTest.forceNarrative('e',1,forceName),unknownStory=forcesTest.forceNarrative('a',1,forceName);
@@ -320,7 +343,7 @@ async function run() {
   assert(fieldsHtml.includes('id="forces-tab"')&&fieldsHtml.includes('>Forces</button>')&&fieldsHtml.includes('id="forces-panel"')&&fieldsHtml.includes('id="forces-separation"'),'Forces tab, panel and slider must exist');
   // Helix (1.4.0): the 2D figure travels and turns; twins wind the mirror helix.
   const helixModule=new vm.SourceTextModule(fs.readFileSync('helix.js','utf8'),{context});
-  await helixModule.link(specifier=>specifier==='three'?three:specifier.includes('OrbitControls')?orbit:specifier==='./geometry.js'?model:labels);
+  await helixModule.link(specifier=>specifier==='three'?three:specifier==='./controls.js'?controlsStub:specifier==='./geometry.js'?model:labels);
   await helixModule.evaluate();const h=helixModule.namespace;
   const close=(p,q)=>p.every((v,i)=>Math.abs(v-q[i])<1e-9);
   for(const [ids,positions] of [[g.outerIds,g.flatPositions],[['d','b','c','f'],g.squarePositions]]){
@@ -336,7 +359,7 @@ async function run() {
     }
   }
   assert(fieldsHtml.includes('id="helix-tab"')&&fieldsHtml.includes('id="mv-helix-tab"')&&fieldsHtml.includes('id="helix-speed"')&&fieldsHtml.includes('id="mv-helix-speed"'),'Helix tabs and speed sliders must exist in both worlds');
-  await app.link(specifier=>specifier==='three'?three:specifier.includes('OrbitControls')?orbit:specifier==='./geometry.js'?model:specifier==='./stereo.js'?stereo:specifier==='./tesseract.js'?tesseract:specifier==='./fields.js'?fieldsModule:specifier==='./forces.js'?forcesModule:specifier==='./helix.js'?helixModule:labels);
+  await app.link(specifier=>specifier==='three'?three:specifier==='./controls.js'?controlsStub:specifier==='./geometry.js'?model:specifier==='./stereo.js'?stereo:specifier==='./tesseract.js'?tesseract:specifier==='./fields.js'?fieldsModule:specifier==='./forces.js'?forcesModule:specifier==='./helix.js'?helixModule:labels);
   await app.evaluate();const appTest=app.namespace;
   const clockwiseOrder=points=>{
     const center={x:points.reduce((sum,p)=>sum+p.x,0)/points.length,y:points.reduce((sum,p)=>sum+p.y,0)/points.length};
@@ -456,6 +479,15 @@ async function run() {
   assert.equal(l.getPreferences().stereoSeparationDegrees,4);
   assert.equal(l.getPreferences().stereoLabelsEnabled,false);
   await assert.rejects(l.importConfig({text: async () => JSON.stringify({labels: defaults, slices: [{id:'bad'}]})}));
+  // Bookmarks shipped after a user's last save still appear; deleting one sticks.
+  shippedSlices = earth; await l.loadConfig();
+  assert.deepEqual(l.getSlices().map(s=>s.id), ['earth-85','earth-58'], 'New shipped bookmarks must reach users with saved state');
+  l.deleteSlice('earth-58'); await l.loadConfig();
+  assert.deepEqual(l.getSlices().map(s=>s.id), ['earth-85'], 'A deleted shipped bookmark must stay deleted');
+  l.saveSlice('Rolled', {position:[0,0,8], target:[0,0,0], up:[1,0,0]});
+  assert.deepEqual(l.getSlices().at(-1).camera.up, [1,0,0], 'Bookmarks must keep their up direction');
+  assert.throws(()=>l.saveSlice('Bad up', {position:[0,0,8], target:[0,0,0], up:[0,0,0]}));
+  shippedSlices = [];
   context.localStorage.setItem = () => {throw Error('Storage disabled');};
   l.renameLabel('b', 'Another'); assert.equal(l.getLabel('b'), 'Another');
   assert(l.persistenceMessage.includes('unavailable'));

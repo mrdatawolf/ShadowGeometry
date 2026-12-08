@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {createControls,syncControls,fitControls} from './controls.js';
 import {activeNodes,vertexColors,solidPositions,icosahedronEdges,getOccludedVertexIds,constituents,forceColors,forceLayout} from './geometry.js';
 import {getLabel,subscribe} from './labels.js';
 
@@ -39,8 +39,7 @@ export class ForcesViewer{
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     this.renderer.domElement.setAttribute('aria-label','An element’s constituent forces, from bound to separated');
     viewport.append(this.renderer.domElement);
-    this.controls=new OrbitControls(this.camera,this.renderer.domElement);
-    this.controls.enableDamping=true;this.controls.enablePan=false;this.controls.enableZoom=false;this.controls.enabled=false;
+    this.controls=createControls(this.camera,this.renderer.domElement);this.controls.enabled=false;
     this.solidLines=new THREE.Group();this.scene.add(this.solidLines);
     for(const [a,b] of icosahedronEdges)this.solidLines.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([vector(solidPositions[a]),vector(solidPositions[b])]),new THREE.LineBasicMaterial({color:'#2c3546'})));
     const sphere=new THREE.SphereGeometry(1,20,14);
@@ -87,11 +86,11 @@ export class ForcesViewer{
   resize(){
     const w=this.viewport.clientWidth,h=this.viewport.clientHeight;if(!w||!h)return;
     this.renderer.setSize(w,h);const halfHeight=Math.max(2.5,2.25*h/w);
-    this.camera.top=halfHeight;this.camera.bottom=-halfHeight;this.camera.left=-halfHeight*w/h;this.camera.right=halfHeight*w/h;this.camera.updateProjectionMatrix();
+    this.camera.top=halfHeight;this.camera.bottom=-halfHeight;this.camera.left=-halfHeight*w/h;this.camera.right=halfHeight*w/h;this.camera.updateProjectionMatrix();fitControls(this.controls);
   }
   reset(){
-    this.controls.enableDamping=false;this.controls.target.set(0,0,0);this.camera.position.copy(vector(forcesHomeDirection).multiplyScalar(8));
-    this.camera.up.set(0,1,0);this.camera.lookAt(0,0,0);this.controls.update();this.controls.enableDamping=true;
+    this.controls.target.set(0,0,0);this.camera.position.copy(vector(forcesHomeDirection).multiplyScalar(8));
+    this.camera.up.set(0,1,0);this.camera.lookAt(0,0,0);syncControls(this.controls);
   }
   setSelection(id){this.selected=id;this.update();}
   setWholeSolid(on){this.wholeSolid=on;this.update();}

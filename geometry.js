@@ -254,10 +254,16 @@ export const constituents=Object.fromEntries(Object.entries(knownForces).flatMap
   [parent,{shape,ids:forceShapes[shape].offsets.map((_,i)=>`${parent}${i+1}`)}])));
 export const forceIds=Object.values(constituents).flatMap(c=>c.ids);
 export const forceParentOf=Object.fromEntries(Object.entries(constituents).flatMap(([parent,c])=>c.ids.map((id,i)=>[id,{parent,index:i}])));
-// Forces fan out around their parent's hue; primes stay complementary.
+// Trimbium's six forces each take a distinct identity color, matching the
+// board cards (Bolt red, Lunar orange, Solar yellow, Fragment green, Planetar
+// blue, Enigma purple). The hues reuse the main-force palette for legibility
+// only; a shared color does not relate a force to a main force. Other forces
+// fan out around their parent's hue. Primes stay complementary throughout.
+const trimbiumForceHues=[355,25,50,120,220,280];
 export const forceColors=Object.fromEntries(forceIds.map(id=>{
   const {parent,index}=forceParentOf[id],n=constituents[parent].ids.length;
-  return [id,`hsl(${(vertexHues[parent]+(index-(n-1)/2)*16+360)%360}, 72%, 68%)`];
+  const hue=parent==='e'?trimbiumForceHues[index]:parent==='ePrime'?trimbiumForceHues[index]+180:vertexHues[parent]+(index-(n-1)/2)*16;
+  return [id,`hsl(${(hue+360)%360}, 72%, 68%)`];
 }));
 // Separation 0 (bound) to 1 (separated): forces spread out first, binding
 // lines stretch then break, and the form's outline grows in last.

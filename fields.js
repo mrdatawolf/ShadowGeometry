@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {createControls,syncControls,fitControls} from './controls.js';
 import {activeNodes,solidPositions,solidHomeDirection,icosahedronEdges,getOccludedVertexIds,fieldIds,fieldColors,fieldProfiles,fieldMembers,feltFieldOf,fieldBranches,tierBranchKinds,fieldOpposites,oppositeRoutes} from './geometry.js';
 import {getLabel,subscribe} from './labels.js';
 
@@ -39,8 +39,7 @@ export class FieldsViewer{
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     this.renderer.domElement.setAttribute('aria-label','The solid colored by field, with the selected vertex’s open branches');
     viewport.append(this.renderer.domElement);
-    this.controls=new OrbitControls(this.camera,this.renderer.domElement);
-    this.controls.enableDamping=true;this.controls.enablePan=false;this.controls.enableZoom=false;this.controls.enabled=false;
+    this.controls=createControls(this.camera,this.renderer.domElement);this.controls.enabled=false;
     this.reset();
     for(const [a,b] of icosahedronEdges){
       const geometry=new THREE.BufferGeometry().setFromPoints([vector(solidPositions[a]),vector(solidPositions[b])]);
@@ -90,12 +89,12 @@ export class FieldsViewer{
   resize(){
     const w=this.viewport.clientWidth,h=this.viewport.clientHeight;if(!w||!h)return;
     this.renderer.setSize(w,h);const halfHeight=Math.max(2.5,2.25*h/w);
-    this.camera.top=halfHeight;this.camera.bottom=-halfHeight;this.camera.left=-halfHeight*w/h;this.camera.right=halfHeight*w/h;this.camera.updateProjectionMatrix();
+    this.camera.top=halfHeight;this.camera.bottom=-halfHeight;this.camera.left=-halfHeight*w/h;this.camera.right=halfHeight*w/h;this.camera.updateProjectionMatrix();fitControls(this.controls);
   }
   reset(){
     const up=vector(solidPositions.a).addScaledVector(vector(fieldsHomeDirection),-vector(solidPositions.a).dot(vector(fieldsHomeDirection))).normalize();
-    this.controls.enableDamping=false;this.controls.target.set(0,0,0);this.camera.position.copy(vector(fieldsHomeDirection).multiplyScalar(8));
-    this.camera.up.copy(up);this.camera.lookAt(0,0,0);this.controls.update();this.controls.enableDamping=true;
+    this.controls.target.set(0,0,0);this.camera.position.copy(vector(fieldsHomeDirection).multiplyScalar(8));
+    this.camera.up.copy(up);this.camera.lookAt(0,0,0);syncControls(this.controls);
   }
   setSelection(id,tier){this.selected=id;this.tier=tier;this.update();}
   tube(from,to,radius,color,opacity){

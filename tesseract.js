@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {createControls,syncControls,fitControls} from './controls.js';
 import {nodes,vertexColors,tesseractEdges,flatPositions,vertexW,getOccludedVertexIds} from './geometry.js';
 import {getLabel,subscribe} from './labels.js';
 
@@ -23,8 +23,7 @@ export class TesseractViewer{
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     this.renderer.domElement.setAttribute('aria-label',"Three-dimensional shadow of the points' four-dimensional figure");
     viewport.append(this.renderer.domElement);
-    this.controls=new OrbitControls(this.camera,this.renderer.domElement);
-    this.controls.enableDamping=true;this.controls.enablePan=false;this.controls.enableZoom=false;this.controls.enabled=false;
+    this.controls=createControls(this.camera,this.renderer.domElement);this.controls.enabled=false;
     this.points=[];this.lines=[];
     const sphere=new THREE.SphereGeometry(0.095,20,14);
     for(const node of nodeSet){
@@ -54,11 +53,11 @@ export class TesseractViewer{
   resize(){
     const w=this.viewport.clientWidth,h=this.viewport.clientHeight;if(!w||!h)return;
     this.renderer.setSize(w,h);const halfHeight=Math.max(3,2.35*h/w);
-    this.camera.top=halfHeight;this.camera.bottom=-halfHeight;this.camera.left=-halfHeight*w/h;this.camera.right=halfHeight*w/h;this.camera.updateProjectionMatrix();
+    this.camera.top=halfHeight;this.camera.bottom=-halfHeight;this.camera.left=-halfHeight*w/h;this.camera.right=halfHeight*w/h;this.camera.updateProjectionMatrix();fitControls(this.controls);
   }
   setTheta(value){this.theta=value;this.autoRotate=false;}
   setAutoRotate(value){this.autoRotate=value;}
-  reset(){this.theta=0;this.autoRotate=true;this.controls.enableDamping=false;this.controls.target.set(0,0,0);this.camera.position.set(0,2.2,7.5);this.camera.up.set(0,1,0);this.controls.update();this.controls.enableDamping=true;}
+  reset(){this.theta=0;this.autoRotate=true;this.controls.target.set(0,0,0);this.camera.position.set(0,2.2,7.5);this.camera.up.set(0,1,0);this.camera.lookAt(0,0,0);syncControls(this.controls);}
   // Rotating (z,w) by theta: at rest z is 0 for every point, so it stays a
   // flat pair of nested hexagons until theta moves it off zero - the classic
   // tesseract-turning-inside-out look, driven by the real fourth coordinate.

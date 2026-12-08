@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {createControls,syncControls,fitControls,setPose,poseTween,getPose} from './controls.js';
 import {StereoViewer} from './stereo.js';
 import {TesseractViewer} from './tesseract.js';
 import {FieldsViewer,fieldNarrative} from './fields.js';
@@ -92,12 +92,12 @@ function setup(){
   $('boot-message').hidden=true;
 }
 function configureControls(target){
-  // OrbitControls caches the camera-up basis. Recreate after a fold changes
-  // that basis, rather than leaving the first user drag with stale axes.
+  // Recreate after a fold changes the camera basis, so the first drag starts
+  // from the pose the fold left rather than a stale one.
   controls?.dispose();
-  controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(target);
-  controls.enableDamping=true;controls.enablePan=false;controls.enableZoom=false;controls.enabled=stage===2&&!transition;
-  controls.addEventListener('start',()=>{cameraTween=null;controls.enableDamping=true;orbitGesture=stage===2&&!transition;orbitStartView.copy(camera.position).sub(controls.target).normalize();snapPending=false;settledFrames=0;$('snap-status').textContent='Release a drag near an overlap to snap the view.';});
+  controls=createControls(camera,renderer.domElement);controls.target.copy(target);syncControls(controls);
+  controls.enabled=stage===2&&!transition;
+  controls.addEventListener('start',()=>{cameraTween=null;orbitGesture=stage===2&&!transition;orbitStartView.copy(camera.position).sub(controls.target).normalize();snapPending=false;settledFrames=0;$('snap-status').textContent='Release a drag near an overlap to snap the view.';});
   controls.addEventListener('end',()=>{maybeRevealExtras();orbitGesture=false;snapPending=true;settledFrames=0;lastView.copy(camera.position).sub(controls.target).normalize();});
 }
 function resize(){
@@ -105,6 +105,7 @@ function resize(){
   if(!w||!h)return;
   renderer.setSize(w,h);const halfHeight=Math.max(3,2.35*h/w);
   camera.top=halfHeight;camera.bottom=-halfHeight;camera.left=-halfHeight*w/h;camera.right=halfHeight*w/h;camera.updateProjectionMatrix();
+  if(controls)fitControls(controls);
 }
 function updateGeometry(){
   const fold=phase(solidTime,0,FOLD_END);
@@ -151,7 +152,7 @@ function panel(){
   $('stage-text').replaceChildren();$('stage-text').hidden=stage===2;$('shadow-tool').hidden=stage!==2;
   const add=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;$('stage-text').append(el);};
   if(stage===1){add('h2','Six points, three origins');add('p',`${['a','b','c'].map(getLabel).join(', ')} are primal.`);for(const id of ['d','e','f'])add('p',`${getLabel(id)} = ${sums[id].map(getLabel).join(' + ')}`);add('p','Although this looks flat, each visible point has a hidden counterpart on a perpendicular axis — making the true geometry three-dimensional. That extra dimension is not decorative: it is what allows this six/twelve-point system and the four/eight-point cube system to be derived from the same higher-dimensional structure, two shadows of a single greater universe.');}
-  $('interaction-hint').textContent=stage===2?'Drag to orbit · nearer vertices hide those behind':'The visible plane';
+  $('interaction-hint').textContent=stage===2?'Drag to turn · drag near the edge to roll · nearer vertices hide those behind':'The visible plane';
   $('save-angle').querySelector('button').disabled=!!transition;
   for(const button of $('bookmarks').querySelectorAll('.visit'))button.disabled=!!transition;
 }
@@ -170,23 +171,21 @@ function mvPanel(){
 }
 function changeStage(direction){
   if(transition || stage+direction<1 || stage+direction>2)return;
-  const from=stage;stage+=direction;controls.enabled=false;cameraTween=null;snapPending=false;orbitGesture=false;controls.enableDamping=false;controls.update();
-  if(from===2){transition={kind:'cameraHome',elapsed:0,duration:500,fromPosition:camera.position.clone(),fromTarget:controls.target.clone(),fromExtra:extraTime,next:{kind:'solid',from:SOLID_END,to:0,duration:SOLID_END}};}
+  const from=stage;stage+=direction;controls.enabled=false;cameraTween=null;snapPending=false;orbitGesture=false;
+  // Home includes the roll: the fold back to 2D starts from the upright home pose.
+  if(from===2){transition={kind:'cameraHome',elapsed:0,duration:500,apply:poseTween(camera,controls,{position:homePosition.toArray(),target:homeTarget.toArray(),up:homeUp.toArray()}),fromExtra:extraTime,next:{kind:'solid',from:SOLID_END,to:0,duration:SOLID_END}};}
   else {extraTime=0;extraRevealed=false;transition={kind:'solid',from:0,to:SOLID_END,duration:SOLID_END,elapsed:0};}
   panel();
 }
 function animateCamera(saved,duration=900){
   if(stage!==2||transition)return;
   snapPending=false;
-  // Flush residual orbit damping before a scripted movement so its final
-  // orientation is exact. Direct user input can interrupt any camera tween.
-  controls.enableDamping=false;controls.update();
-  cameraTween={elapsed:0,duration,fromPosition:camera.position.clone(),fromTarget:controls.target.clone(),toPosition:vector(saved.position),toTarget:vector(saved.target)};
+  // Direct user input can interrupt any camera tween.
+  cameraTween={elapsed:0,duration,apply:poseTween(camera,controls,saved)};
 }
 function animateMvCamera(saved,duration=900){
   if(!mvControls)return;
-  mvControls.enableDamping=false;mvControls.update();
-  mvCameraTween={elapsed:0,duration,fromPosition:mvCamera.position.clone(),fromTarget:mvControls.target.clone(),toPosition:vector(saved.position),toTarget:vector(saved.target)};
+  mvCameraTween={elapsed:0,duration,apply:poseTween(mvCamera,mvControls,saved)};
 }
 function snapView(){
   if(!snapPending||stage!==2||transition||cameraTween)return;
@@ -207,7 +206,7 @@ function tickMotion(dt){
   if(transition){
     transition.elapsed+=dt;const t=Math.min(transition.elapsed/transition.duration,1);
     if(transition.kind==='cameraHome'){
-      camera.position.copy(transition.fromPosition).lerp(homePosition,smooth(t));controls.target.copy(transition.fromTarget).lerp(homeTarget,smooth(t));
+      transition.apply(smooth(t));
       extraTime=THREE.MathUtils.lerp(transition.fromExtra,0,smooth(t));
     }else {
       solidTime=THREE.MathUtils.lerp(transition.from,transition.to,t);
@@ -220,15 +219,8 @@ function tickMotion(dt){
   }
   if(cameraTween){
     cameraTween.elapsed+=dt;const t=Math.min(cameraTween.elapsed/cameraTween.duration,1),e=smooth(t);
-    // Interpolate direction on a sphere to avoid diving through the model when
-    // recalling opposing viewpoints. Radius and target interpolate separately.
-    const from=cameraTween.fromPosition.clone().sub(cameraTween.fromTarget),to=cameraTween.toPosition.clone().sub(cameraTween.toTarget);
-    const rotation=new THREE.Quaternion().setFromUnitVectors(from.clone().normalize(),to.clone().normalize());
-    const partial=new THREE.Quaternion().slerp(rotation,e);
-    const direction=from.clone().normalize().applyQuaternion(partial);
-    controls.target.copy(cameraTween.fromTarget).lerp(cameraTween.toTarget,e);
-    camera.position.copy(controls.target).addScaledVector(direction,THREE.MathUtils.lerp(from.length(),to.length(),e));
-    if(t===1){cameraTween=null;controls.enableDamping=true;}
+    cameraTween.apply(e);
+    if(t===1){cameraTween=null;syncControls(controls);}
   }
   if(wasTransitioning)camera.lookAt(controls.target);else controls.update();
   // Require actual user movement, not just a pointer-down or elapsed time.
@@ -431,8 +423,7 @@ function setupMv(){
   mvCamera.position.set(0,0,8);mvCamera.lookAt(0,0,0);
   mvRenderer=new THREE.WebGLRenderer({antialias:true});mvRenderer.setPixelRatio(Math.min(devicePixelRatio,2));
   vp.append(mvRenderer.domElement);mvRenderer.domElement.setAttribute('aria-label','Three-dimensional four elements cube model');
-  mvControls=new OrbitControls(mvCamera,mvRenderer.domElement);
-  mvControls.target.set(0,0,0);mvControls.enableDamping=true;mvControls.enablePan=false;mvControls.enableZoom=false;mvControls.enabled=false;
+  mvControls=createControls(mvCamera,mvRenderer.domElement);mvControls.enabled=false;
   const sphere=new THREE.SphereGeometry(0.095,20,14);
   for(const node of multiverseNodes){
     const color=vertexColors[node.id];
@@ -460,13 +451,8 @@ function setupMv(){
     if(activeWorld!=='multiverse'||(activeMvView!=='mv-flat'&&activeMvView!=='mv-explorer'))return;
     if(mvCameraTween){
       mvCameraTween.elapsed+=dt;const t=Math.min(mvCameraTween.elapsed/mvCameraTween.duration,1),e=smooth(t);
-      const from=mvCameraTween.fromPosition.clone().sub(mvCameraTween.fromTarget);
-      const to=mvCameraTween.toPosition.clone().sub(mvCameraTween.toTarget);
-      const rotation=new THREE.Quaternion().setFromUnitVectors(from.clone().normalize(),to.clone().normalize());
-      mvControls.target.copy(mvCameraTween.fromTarget).lerp(mvCameraTween.toTarget,e);
-      mvCamera.position.copy(mvControls.target).addScaledVector(from.clone().normalize().applyQuaternion(new THREE.Quaternion().slerp(rotation,e)),THREE.MathUtils.lerp(from.length(),to.length(),e));
-      mvCamera.lookAt(mvControls.target);
-      if(t===1){mvCameraTween=null;mvControls.enableDamping=true;}
+      mvCameraTween.apply(e);
+      if(t===1){mvCameraTween=null;syncControls(mvControls);}
     }else{mvControls.update();}
     mvCamera.updateMatrixWorld();updateMvGeometry();
     if(activeMvView==='mv-explorer')mvShadow();
@@ -477,6 +463,7 @@ function resizeMv(){
   const vp=$('mv-viewport');const w=vp.clientWidth,h=vp.clientHeight;if(!w||!h)return;
   mvRenderer.setSize(w,h);const halfH=Math.max(3,2.35*h/w);
   mvCamera.top=halfH;mvCamera.bottom=-halfH;mvCamera.left=-halfH*w/h;mvCamera.right=halfH*w/h;mvCamera.updateProjectionMatrix();
+  fitControls(mvControls);
 }
 function updateMvGeometry(){
   const isFlat=activeMvView==='mv-flat';
@@ -628,14 +615,12 @@ async function main(){
     if(name==='mv-flat'||name==='mv-explorer'){
       if(!mvScene)setupMv();
       if(name==='mv-flat'){
-        mvCamera.position.set(0,0,8);mvCamera.up.set(0,1,0);mvCamera.lookAt(0,0,0);
-        mvControls.target.set(0,0,0);mvControls.enableDamping=false;mvControls.enabled=false;mvControls.update();
+        mvCameraTween=null;mvControls.enabled=false;setPose(mvCamera,mvControls,{position:[0,0,8],target:[0,0,0],up:[0,1,0]});
       }else{
-        mvCamera.position.copy(vector(cubeHomeDirection).multiplyScalar(8));mvCamera.up.set(0,1,0);mvCamera.lookAt(0,0,0);
-        mvControls.target.set(0,0,0);mvControls.enabled=true;
+        mvCameraTween=null;setPose(mvCamera,mvControls,{position:vector(cubeHomeDirection).multiplyScalar(8).toArray(),target:[0,0,0],up:[0,1,0]});mvControls.enabled=true;
       }
       resizeMv();
-      $('mv-interaction-hint').textContent=name==='mv-explorer'?'Drag to orbit · eight elements on a cube':'The square';
+      $('mv-interaction-hint').textContent=name==='mv-explorer'?'Drag to turn · drag near the edge to roll · eight elements on a cube':'The square';
       mvStereoViewer?.setActive(false);mvTesseractViewer?.setActive(false);
     }else if(name==='mv-stereo'){
       if(!mvScene)setupMv();
@@ -699,7 +684,7 @@ async function main(){
     $('mv-tesseract-auto-rotate').checked=false;$('mv-tesseract-theta-value').value=`${degrees}°`;
   };
   $('mv-tesseract-auto-rotate').onchange=()=>mvTesseractViewer?.setAutoRotate($('mv-tesseract-auto-rotate').checked);
-  $('mv-save-angle').onsubmit=event=>{event.preventDefault();if(!mvControls)return;try{saveSlice($('mv-slice-name').value,{position:mvCamera.position.toArray(),target:mvControls.target.toArray()});$('mv-slice-name').value='';}catch(e){$('mv-status').textContent=e.message;}};
+  $('mv-save-angle').onsubmit=event=>{event.preventDefault();if(!mvControls)return;try{saveSlice($('mv-slice-name').value,getPose(mvCamera,mvControls));$('mv-slice-name').value='';}catch(e){$('mv-status').textContent=e.message;}};
   $('mv-stereo-home').onclick=()=>mvStereoViewer?.reset();
   $('mv-stereo-save-angle').onsubmit=event=>{
     event.preventDefault();if(!mvStereoViewer)return;
@@ -728,7 +713,7 @@ async function main(){
     $('tesseract-auto-rotate').checked=false;$('tesseract-theta-value').value=`${degrees}°`;
   };
   $('tesseract-auto-rotate').onchange=()=>tesseractViewer?.setAutoRotate($('tesseract-auto-rotate').checked);
-  $('save-angle').onsubmit=event=>{event.preventDefault();if(transition)return;try{saveSlice($('slice-name').value,{position:camera.position.toArray(),target:controls.target.toArray()});$('slice-name').value='';}catch(e){$('status').textContent=e.message;}};
+  $('save-angle').onsubmit=event=>{event.preventDefault();if(transition)return;try{saveSlice($('slice-name').value,getPose(camera,controls));$('slice-name').value='';}catch(e){$('status').textContent=e.message;}};
   $('export').onclick=exportConfig;$('import').onclick=()=>$('import-file').click();
   $('snap-vertices').onchange=()=>{snapPending=false;setPreferences({snapEnabled:$('snap-vertices').checked});$('snap-status').textContent=$('snap-vertices').checked?'Release a drag near an overlap to snap the view.':'Vertex snapping is off.';};
   $('snap-distance').oninput=()=>setPreferences({snapDistancePixels:Number($('snap-distance').value)});

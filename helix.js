@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {createControls,syncControls,fitControls} from './controls.js';
 import {vertexColors} from './geometry.js';
 import {getLabel,subscribe} from './labels.js';
 
@@ -42,8 +42,7 @@ export class HelixViewer{
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     this.renderer.domElement.setAttribute('aria-label',ariaLabel||'The flat figure travelling through a helix');
     viewport.append(this.renderer.domElement);
-    this.controls=new OrbitControls(this.camera,this.renderer.domElement);
-    this.controls.enableDamping=true;this.controls.enablePan=false;this.controls.enabled=false;
+    this.controls=createControls(this.camera,this.renderer.domElement,{zoom:true});this.controls.enabled=false;
     const axis=new THREE.Line(new THREE.BufferGeometry().setFromPoints([vector([-HELIX_LENGTH/2,0,0]),vector([HELIX_LENGTH/2,0,0])]),new THREE.LineBasicMaterial({color:'#2c3546'}));
     this.scene.add(axis);
     this.strandGroup=new THREE.Group();this.scene.add(this.strandGroup);
@@ -91,11 +90,11 @@ export class HelixViewer{
   resize(){
     const w=this.viewport.clientWidth,h=this.viewport.clientHeight;if(!w||!h)return;
     this.renderer.setSize(w,h);const halfWidth=HELIX_LENGTH/2+1.4,halfHeight=Math.max(2.8,halfWidth*h/w);
-    this.camera.top=halfHeight;this.camera.bottom=-halfHeight;this.camera.left=-halfHeight*w/h;this.camera.right=halfHeight*w/h;this.camera.updateProjectionMatrix();
+    this.camera.top=halfHeight;this.camera.bottom=-halfHeight;this.camera.left=-halfHeight*w/h;this.camera.right=halfHeight*w/h;this.camera.updateProjectionMatrix();fitControls(this.controls);
   }
   look(position,zoom){
-    this.controls.enableDamping=false;this.controls.target.set(0,0,0);this.camera.position.set(...position);this.camera.zoom=zoom;this.camera.updateProjectionMatrix();
-    this.camera.up.set(0,1,0);this.camera.lookAt(0,0,0);this.controls.update();this.controls.enableDamping=true;
+    this.controls.target.set(0,0,0);this.camera.position.set(...position);this.camera.zoom=zoom;this.camera.updateProjectionMatrix();
+    this.camera.up.set(0,1,0);this.camera.lookAt(0,0,0);syncControls(this.controls);
   }
   reset(){this.look([3,6,18],1);}
   // From the start of the axis the helix collapses to circles: only the figure turning is visible.

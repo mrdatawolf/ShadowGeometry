@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {createControls,syncControls,fitControls,setPose,getPose} from './controls.js';
 import {activeNodes,vertexColors,stage3Edges,solidPositions,solidHomeDirection,findVisualSnap,getOccludedVertexIds,getShadowDiagram,getShadowAlignment} from './geometry.js';
 import {getLabel,getPreferences,subscribe} from './labels.js';
 
@@ -36,17 +36,16 @@ export class StereoViewer{
     const homeNorm=vector(homeDir).normalize();
     const upRef=options.upRef?vector(options.upRef):vector(solidPositions.a);
     this.camera.position.copy(homeNorm.clone().multiplyScalar(8));
-    this.camera.up.copy(upRef.clone().addScaledVector(homeNorm,-upRef.dot(homeNorm)).normalize());
+    this.homeUp=upRef.clone().addScaledVector(homeNorm,-upRef.dot(homeNorm)).normalize();this.camera.up.copy(this.homeUp);
     this.camera.lookAt(0,0,0);
     this.eyeCameras=[this.camera.clone(),this.camera.clone()];
     this.renderer=new THREE.WebGLRenderer({antialias:true});
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     this.renderer.domElement.setAttribute('aria-label','Cross-eyed stereoscopic icosahedron: right eye on the left, left eye on the right');
     viewport.append(this.renderer.domElement);
-    this.controls=new OrbitControls(this.camera,this.renderer.domElement);
-    this.controls.enableDamping=true;this.controls.enablePan=false;this.controls.enableZoom=false;this.controls.enabled=false;
+    this.controls=createControls(this.camera,this.renderer.domElement,{halves:true});this.controls.enabled=false;
     this.controls.addEventListener('start',()=>{
-      this.tween=null;this.controls.enableDamping=true;this.snapPending=false;this.stableFrames=0;this.dragging=true;
+      this.tween=null;this.snapPending=false;this.stableFrames=0;this.dragging=true;
       this.dragStart=this.camera.position.clone().sub(this.controls.target).normalize();
     });
     this.controls.addEventListener('end',()=>{this.startReveal();this.dragging=false;this.snapPending=true;this.lastDirection=this.camera.position.clone().sub(this.controls.target).normalize();});
@@ -75,14 +74,12 @@ export class StereoViewer{
     this.renderer.setAnimationLoop(now=>{const dt=Math.min(now-this.lastTime,60);this.lastTime=now;if(this.active)this.frame(dt);});
   }
   refreshLabels(){for(const point of this.points)for(const label of point.labels)label.textContent=getLabel(point.node.id);}
-  getView(){return {position:this.camera.position.toArray(),target:this.controls.target.toArray()};}
+  getView(){return getPose(this.camera,this.controls);}
   visit(saved,name){
     // Discard pending orbit damping and snapping before restoring the exact
     // central shadow direction. Eye angles and image spacing remain preferences.
     this.tween=null;this.snapPending=false;this.dragging=false;this.stableFrames=0;
-    this.controls.enableDamping=false;this.controls.update();
-    this.controls.target.copy(vector(saved.target));this.camera.position.copy(vector(saved.position));
-    this.controls.update();this.controls.enableDamping=true;
+    setPose(this.camera,this.controls,saved);
     this.status.textContent=`Bookmark: ${name}`;
   }
   setActive(active){this.active=active;this.controls.enabled=active;if(active)this.resize();else{this.dragging=false;this.snapPending=false;}}
@@ -92,6 +89,7 @@ export class StereoViewer{
     this.emPixels=parseFloat(getComputedStyle(this.viewport).fontSize)||16;
     const aspect=(width/2)/height,halfHeight=Math.max(3,2.35/aspect);
     for(const camera of [this.camera,...this.eyeCameras]){camera.top=halfHeight;camera.bottom=-halfHeight;camera.left=-halfHeight*aspect;camera.right=halfHeight*aspect;camera.updateProjectionMatrix();}
+    fitControls(this.controls);
   }
   startReveal(){
     if(!this.enableReveal||!this.dragging||this.revealing)return;
@@ -99,11 +97,10 @@ export class StereoViewer{
     if(view.dot(vector(this.homeDir))<Math.cos(Math.PI/360)&&view.dot(this.dragStart)<Math.cos(Math.PI/1800))this.revealing=true;
   }
   reset(){
-    this.tween=null;this.controls.enableDamping=false;this.controls.update();
-    this.controls.target.set(0,0,0);this.camera.position.copy(vector(this.homeDir).normalize().multiplyScalar(8));
-    this.controls.update();this.controls.enableDamping=true;
+    this.tween=null;
+    setPose(this.camera,this.controls,{position:vector(this.homeDir).normalize().multiplyScalar(8).toArray(),target:[0,0,0],up:this.homeUp.toArray()});
     this.extraTime=0;this.revealing=false;this.snapPending=false;this.dragging=false;
-    this.status.textContent='Drag to orbit · stereo separation adjusts depth';
+    this.status.textContent='Drag to turn · drag near the edge to roll · stereo separation adjusts depth';
   }
   snap(dt){
     if(this.tween){
@@ -111,7 +108,7 @@ export class StereoViewer{
       const rotation=new THREE.Quaternion().setFromUnitVectors(this.tween.from,this.tween.to);
       const direction=this.tween.from.clone().applyQuaternion(new THREE.Quaternion().slerp(rotation,smooth(t)));
       this.camera.position.copy(this.controls.target).addScaledVector(direction,this.tween.radius);
-      if(t===1){this.tween=null;this.controls.enableDamping=true;}return;
+      if(t===1){this.tween=null;this.controls.update();syncControls(this.controls);}return;
     }
     if(!this.snapFn||!this.snapPending||!getPreferences().snapEnabled)return;
     const direction=this.camera.position.clone().sub(this.controls.target).normalize();
@@ -119,7 +116,6 @@ export class StereoViewer{
     if(this.stableFrames<5)return;this.snapPending=false;
     const snap=this.snapFn(direction.toArray(),this.viewport.clientHeight/(this.eyeCameras[0].top-this.eyeCameras[0].bottom),getPreferences().snapDistancePixels,Math.PI/12);
     if(!snap)return;
-    this.controls.enableDamping=false;this.controls.update();
     this.tween={time:0,from:this.camera.position.clone().sub(this.controls.target).normalize(),to:vector(snap.direction),radius:this.camera.position.distanceTo(this.controls.target)};
     this.status.textContent=`Aligned: ${getLabel(snap.from)} / ${getLabel(snap.to)}. Drag again to release.`;
   }

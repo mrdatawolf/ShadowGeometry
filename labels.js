@@ -26,7 +26,7 @@ export const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn);};
 export let persistenceMessage='';
 function notify(){for(const fn of listeners) fn();}
 function persist(){
-  try{localStorage.setItem(KEY,JSON.stringify({labels:overrides,slices,preferences,replaceSlices:true})); persistenceMessage='Saved locally';}
+  try{localStorage.setItem(KEY,JSON.stringify({labels:overrides,slices,preferences,replaceSlices:true,seenShipped:shipped.map(s=>s.id)})); persistenceMessage='Saved locally';}
   catch {persistenceMessage='Browser storage unavailable; export to keep your changes.';}
   notify();
 }
@@ -57,6 +57,9 @@ function validateSlices(value){
     if(!s || typeof s.id!=='string' || !s.id || seen.has(s.id) || typeof s.name!=='string' || !s.name.trim() || s.name.length>120 || typeof s.createdAt!=='string' || !Number.isFinite(Date.parse(s.createdAt))) throw Error('Invalid or duplicate slice bookmark.');
     for(const field of ['position','target']) if(!Array.isArray(s.camera?.[field]) || s.camera[field].length!==3 || !s.camera[field].every(v=>typeof v==='number' && Number.isFinite(v) && Math.abs(v)<1e6)) throw Error('Invalid camera coordinates.');
     if(Math.hypot(...s.camera.position.map((v,i)=>v-s.camera.target[i]))<0.01) throw Error('Camera must be outside its target.');
+    // Optional screen-up: free rotation lets a view be rolled, and older
+    // bookmarks without one keep the current roll when recalled.
+    if(s.camera.up!==undefined && (!Array.isArray(s.camera.up) || s.camera.up.length!==3 || !s.camera.up.every(v=>typeof v==='number' && Number.isFinite(v)) || Math.hypot(...s.camera.up)<1e-6)) throw Error('Invalid camera up direction.');
     seen.add(s.id); return structuredClone(s);
   });
 }
@@ -69,7 +72,7 @@ export async function loadConfig(){
   }));
   defaults=validateLabels(results[0].status==='fulfilled'?results[0].value:fallback);
   for(const id of ids) if(!defaults[id]) defaults[id]=fallback[id] ?? id;
-  shipped=validateSlices(results[1].status==='fulfilled'?results[1].value:[]);
+  shipped=validateSlices(results[1].status==='fulfilled'?results[1].value:JSON.parse(document.querySelector('#default-slices')?.textContent||'[]'));
   slices=structuredClone(shipped);
   preferences={...defaultPreferences};overrides={};
   try{
@@ -77,8 +80,10 @@ export async function loadConfig(){
     if(stored){ overrides=validateLabels(stored.labels||{});const local=validateSlices(stored.slices||[]);
       preferences=validatePreferences(stored.preferences);
       // Normal first-load merging appends local bookmarks. A full snapshot flag
-      // preserves deletes/renames of shipped bookmarks and imported replacement.
-      slices=stored.replaceSlices?local:[...shipped.filter(s=>!local.some(l=>l.id===s.id)),...local];
+      // preserves deletes/renames of shipped bookmarks and imported replacement;
+      // shipped bookmarks added since that snapshot (not yet seen) still appear.
+      const seen=new Set(stored.seenShipped||[]),fresh=shipped.filter(s=>!seen.has(s.id)&&!local.some(l=>l.id===s.id));
+      slices=stored.replaceSlices?[...fresh,...local]:[...shipped.filter(s=>!local.some(l=>l.id===s.id)),...local];
     }
   }catch{persistenceMessage='Stored configuration could not be loaded; defaults are active.';overrides={};slices=structuredClone(shipped);preferences={...defaultPreferences};}
   notify();

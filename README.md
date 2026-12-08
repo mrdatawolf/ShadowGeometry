@@ -32,7 +32,7 @@ shows how the flat hexagon's "laws" are an accident of viewing angle. See
 ## Getting started
 
 No build, package installation, or backend is required. The browser loads
-three.js 0.170.0 and OrbitControls from jsDelivr, so internet access is
+three.js 0.170.0 and ArcballControls from jsDelivr, so internet access is
 needed.
 
 ```sh
@@ -60,7 +60,8 @@ serving so this doesn't come up.
 Use the header's 2D and 3D tabs to move directly between the flat hexagon and
 the 3D solid. The page remembers the last world and tab in browser storage
 and reopens them on the next load (Multiverse 2D the first time). The canvas has no separate stage title/navigation strip, and
-the 2.5D hidden-layer stage has been removed. In the 3D view, drag to orbit;
+the 2.5D hidden-layer stage has been removed. In the 3D view, drag to turn the solid freely (over the top included) and
+drag near the edge of the view to roll it;
 the side panel projects the same geometry onto the camera's perpendicular
 plane. Both views show the twelve outer vertices; synthesis points are
 absent.
@@ -164,6 +165,21 @@ compatibility. Changes persist in browser storage. Export downloads the
 merged labels and slices; Import validates the file and confirms
 replacement.
 
+A bookmark saves the camera's position, target and up direction, so a rolled
+view comes back rolled. Older bookmarks without an up keep the current roll.
+Two bookmarks ship by default (`slices.default.json`), both looking at the
+Greater ring and read clockwise from the top:
+
+- **Earth 85**, the home order: Flux, Aether, Quantum, Trimbium, Sub-Quantum,
+  Shadow.
+- **Earth 58**, the same ring seen from the far side and turned over:
+  Trimbium, Quantum, Aether, Flux, Shadow, Sub-Quantum. Quantum is upper
+  right and Sub-Quantum upper left on screen. From the far side, primes that
+  sit behind the ring at home come to the front.
+
+Shipped bookmarks added after your last save still appear; delete one and it
+stays deleted.
+
 ### Cross-eyed stereo tab
 
 Select **Cross-eyed stereo** to open a separate 3D-only viewer. The right-eye
@@ -251,7 +267,7 @@ all three fields equally. Field names are placeholders; rename them under
 The Greater world's **Forces** tab goes one level down. Some points are made
 of smaller forces, bound so tightly they read as one point, and it is now
 known that they can be separated. Trimbium has 6 forces, Shadow 4 and Aether
-2; their primes match. Flux, Quantum and Psy stay single points because
+2; their primes match. Flux, Quantum and Sub-Quantum stay single points because
 their forces are unknown.
 
 Pick an element and move the **Bound ↔ Separated** slider, or press
